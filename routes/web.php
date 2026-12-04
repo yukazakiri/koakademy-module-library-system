@@ -17,6 +17,7 @@ use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryFineController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryHoldController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryReadingListController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryResearchPaperController;
+use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryTrashController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryStateController;
 use Modules\LibrarySystem\Http\Controllers\LibraryHoldController;
@@ -202,6 +203,10 @@ Route::middleware(['auth', 'administrators.only'])
         Route::delete('/library/reading-lists/{readingList}', [AdministratorLibraryReadingListController::class, 'destroy'])->name('library.reading-lists.destroy');
         Route::post('/library/reading-lists/{readingList}/items', [AdministratorLibraryReadingListController::class, 'storeItem'])->name('library.reading-lists.items.store');
         Route::delete('/library/reading-lists/{readingList}/items/{item}', [AdministratorLibraryReadingListController::class, 'destroyItem'])->name('library.reading-lists.items.destroy');
+
+        Route::get('/library/trash', [AdministratorLibraryTrashController::class, 'index'])->name('library.trash.index');
+        Route::post('/library/trash/{type}/{id}/restore', [AdministratorLibraryTrashController::class, 'restore'])->whereNumber('id')->name('library.trash.restore');
+        Route::delete('/library/trash/{type}/{id}/force', [AdministratorLibraryTrashController::class, 'forceDestroy'])->whereNumber('id')->name('library.trash.force-destroy');
 
         Route::post('/library/fines/{fine}/pay', [AdministratorLibraryFineController::class, 'pay'])->name('library.fines.pay');
         Route::post('/library/fines/{fine}/waive', [AdministratorLibraryFineController::class, 'waive'])->name('library.fines.waive');
