@@ -275,6 +275,19 @@ export default function DigitalLibraryIndex({ auth, books, filters, options, sta
                                         </Badge>
                                     )}
 
+                                    {isAuthenticated && (
+                                        <Link
+                                            href="/library/my-library"
+                                            className={cn(
+                                                buttonVariants({ variant: "outline", size: "xs" }),
+                                                "border-emerald-500/30 bg-background/80 text-emerald-700 hover:bg-emerald-500/10 gap-1 rounded-full dark:text-emerald-300",
+                                            )}
+                                        >
+                                            <Bookmark className="size-3" />
+                                            My Library
+                                        </Link>
+                                    )}
+
                                     {isLibrarianOrAdmin && (
                                         <Link
                                             href={adminLibraryIndex.url()}

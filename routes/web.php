@@ -18,6 +18,7 @@ use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryResearchPaperCont
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryStateController;
 use Modules\LibrarySystem\Http\Controllers\LibraryHoldController;
+use Modules\LibrarySystem\Http\Controllers\PatronMyLibraryController;
 use Modules\LibrarySystem\Http\Middleware\EnsureLibraryModuleEnabled;
 
 Route::middleware([EnsureLibraryModuleEnabled::class])
@@ -55,6 +56,12 @@ Route::middleware(['auth', EnsureLibraryModuleEnabled::class])
         Route::delete('/books/{book}/bookmarks/{bookmark}', [DigitalLibraryStateController::class, 'removeBookmark'])
             ->middleware('throttle:60,1')
             ->name('books.bookmarks.destroy');
+
+        Route::get('/my-library', [PatronMyLibraryController::class, 'index'])
+            ->name('my-library.index');
+        Route::post('/my-library/loans/{borrowRecord}/renew', [PatronMyLibraryController::class, 'renew'])
+            ->middleware('throttle:30,1')
+            ->name('my-library.loans.renew');
 
         Route::post('/books/{book}/holds', [LibraryHoldController::class, 'store'])
             ->middleware('throttle:30,1')
