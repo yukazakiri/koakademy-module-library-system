@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\LibrarySystem\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Modules\LibrarySystem\Console\ProcessLibraryNotificationsCommand;
 use Modules\LibrarySystem\Models\Author;
 use Modules\LibrarySystem\Models\Book;
 use Modules\LibrarySystem\Models\BorrowRecord;
@@ -100,7 +102,9 @@ final class LibrarySystemServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([
+            ProcessLibraryNotificationsCommand::class,
+        ]);
     }
 
     /**
@@ -108,10 +112,10 @@ final class LibrarySystemServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        $this->app->booted(function (): void {
+            $schedule = $this->app->make(Schedule::class);
+            $schedule->command('library:process-notifications')->dailyAt('08:00')->withoutOverlapping();
+        });
     }
 
     /**

@@ -34,6 +34,7 @@ final class DigitalEdition extends Model
         'rights_scan',
         'rights_risk_level',
         'rights_expires_at',
+        'expiry_notified_at',
         'uploaded_by',
         'uploaded_at',
         'published_by',

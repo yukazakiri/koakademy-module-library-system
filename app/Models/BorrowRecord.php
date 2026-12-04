@@ -35,12 +35,16 @@ final class BorrowRecord extends Model
         'notes',
         'checked_out_by',
         'returned_by',
+        'due_soon_notified_at',
+        'last_overdue_notified_at',
     ];
 
     protected $casts = [
         'borrowed_at' => 'datetime',
         'due_date' => 'datetime',
         'returned_at' => 'datetime',
+        'due_soon_notified_at' => 'datetime',
+        'last_overdue_notified_at' => 'datetime',
         'renewals_count' => 'integer',
         'fine_amount' => 'decimal:2',
     ];
