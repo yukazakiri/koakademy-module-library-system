@@ -12,7 +12,13 @@ final class LibraryCategoryRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $category = $this->route('category');
+
+        if ($category instanceof Category) {
+            return $this->user()?->can('update', $category) ?? false;
+        }
+
+        return $this->user()?->can('create', Category::class) ?? false;
     }
 
     public function rules(): array

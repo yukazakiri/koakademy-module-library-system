@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\LibrarySystem\Http\Requests\Administrators\LibraryCategoryRequest;
@@ -17,6 +18,8 @@ final class AdministratorLibraryCategoryController extends Controller
 {
     public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', Category::class);
+
         $search = $request->input('search');
 
         $categories = Category::query()
@@ -47,6 +50,8 @@ final class AdministratorLibraryCategoryController extends Controller
 
     public function create(): Response
     {
+        Gate::authorize('create', Category::class);
+
         return Inertia::render('administrators/library/categories/edit', [
             'user' => $this->getUserProps(),
             'category' => null,
@@ -55,6 +60,8 @@ final class AdministratorLibraryCategoryController extends Controller
 
     public function store(LibraryCategoryRequest $request): JsonResponse|RedirectResponse
     {
+        Gate::authorize('create', Category::class);
+
         $category = Category::create($this->normalizeCategoryData($request->validated()));
 
         if ($request->expectsJson()) {
@@ -77,6 +84,8 @@ final class AdministratorLibraryCategoryController extends Controller
 
     public function edit(Category $category): Response
     {
+        Gate::authorize('update', $category);
+
         return Inertia::render('administrators/library/categories/edit', [
             'user' => $this->getUserProps(),
             'category' => [
@@ -90,6 +99,8 @@ final class AdministratorLibraryCategoryController extends Controller
 
     public function update(LibraryCategoryRequest $request, Category $category): RedirectResponse
     {
+        Gate::authorize('update', $category);
+
         $category->update($this->normalizeCategoryData($request->validated()));
 
         return redirect()
@@ -102,6 +113,8 @@ final class AdministratorLibraryCategoryController extends Controller
 
     public function destroy(Category $category): RedirectResponse
     {
+        Gate::authorize('delete', $category);
+
         $category->delete();
 
         return redirect()

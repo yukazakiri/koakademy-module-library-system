@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\LibrarySystem\Http\Requests\Administrators\LibraryBorrowRecordRequest;
@@ -24,6 +25,8 @@ final class AdministratorLibraryBorrowRecordController extends Controller
 
     public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', BorrowRecord::class);
+
         $search = $request->input('search');
         $status = $request->input('status');
 
@@ -104,6 +107,8 @@ final class AdministratorLibraryBorrowRecordController extends Controller
 
     public function create(): Response
     {
+        Gate::authorize('create', BorrowRecord::class);
+
         return Inertia::render('administrators/library/borrow-records/edit', [
             'user' => $this->getUserProps(),
             'record' => null,
@@ -113,6 +118,8 @@ final class AdministratorLibraryBorrowRecordController extends Controller
 
     public function store(LibraryBorrowRecordRequest $request): RedirectResponse
     {
+        Gate::authorize('create', BorrowRecord::class);
+
         $validated = $this->normalizeBorrowRecordData($request->validated());
         $book = Book::findOrFail($validated['book_id']);
 
@@ -138,6 +145,8 @@ final class AdministratorLibraryBorrowRecordController extends Controller
 
     public function edit(BorrowRecord $borrowRecord): Response
     {
+        Gate::authorize('update', $borrowRecord);
+
         return Inertia::render('administrators/library/borrow-records/edit', [
             'user' => $this->getUserProps(),
             'record' => [
@@ -157,6 +166,8 @@ final class AdministratorLibraryBorrowRecordController extends Controller
 
     public function update(LibraryBorrowRecordRequest $request, BorrowRecord $borrowRecord): RedirectResponse
     {
+        Gate::authorize('update', $borrowRecord);
+
         $validated = $this->normalizeBorrowRecordData($request->validated());
         $originalBookId = (int) $borrowRecord->book_id;
         $originalStatus = (string) $borrowRecord->status;
@@ -187,6 +198,8 @@ final class AdministratorLibraryBorrowRecordController extends Controller
 
     public function destroy(BorrowRecord $borrowRecord): RedirectResponse
     {
+        Gate::authorize('delete', $borrowRecord);
+
         DB::transaction(function () use ($borrowRecord): void {
             $borrowRecord->delete();
             $this->stockService->recordDeleted($borrowRecord);

@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -22,6 +23,8 @@ final class AdministratorLibraryResearchPaperController extends Controller
 {
     public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', ResearchPaper::class);
+
         $search = $request->input('search');
         $type = $request->input('type');
         $status = $request->input('status');
@@ -114,6 +117,8 @@ final class AdministratorLibraryResearchPaperController extends Controller
 
     public function create(): Response
     {
+        Gate::authorize('create', ResearchPaper::class);
+
         return Inertia::render('administrators/library/research-papers/edit', [
             'user' => $this->getUserProps(),
             'paper' => null,
@@ -123,6 +128,8 @@ final class AdministratorLibraryResearchPaperController extends Controller
 
     public function store(LibraryResearchPaperRequest $request): RedirectResponse
     {
+        Gate::authorize('create', ResearchPaper::class);
+
         $validated = $request->validated();
         $studentIds = $this->normalizeStudentIds($validated);
         $validated['student_id'] = $studentIds[0] ?? $validated['student_id'] ?? null;
@@ -159,6 +166,8 @@ final class AdministratorLibraryResearchPaperController extends Controller
 
     public function edit(ResearchPaper $researchPaper): Response
     {
+        Gate::authorize('update', $researchPaper);
+
         return Inertia::render('administrators/library/research-papers/edit', [
             'user' => $this->getUserProps(),
             'paper' => [
@@ -186,6 +195,8 @@ final class AdministratorLibraryResearchPaperController extends Controller
 
     public function update(LibraryResearchPaperRequest $request, ResearchPaper $researchPaper): RedirectResponse
     {
+        Gate::authorize('update', $researchPaper);
+
         $validated = $request->validated();
         $studentIds = $this->normalizeStudentIds($validated);
         $validated['student_id'] = $studentIds[0] ?? $validated['student_id'] ?? null;
@@ -220,6 +231,8 @@ final class AdministratorLibraryResearchPaperController extends Controller
 
     public function destroy(ResearchPaper $researchPaper): RedirectResponse
     {
+        Gate::authorize('delete', $researchPaper);
+
         if (is_string($researchPaper->cover_image_path) && $researchPaper->cover_image_path !== '') {
             Storage::disk('public')->delete($researchPaper->cover_image_path);
         }

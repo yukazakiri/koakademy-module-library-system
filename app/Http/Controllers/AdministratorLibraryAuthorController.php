@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\LibrarySystem\Http\Requests\Administrators\LibraryAuthorRequest;
@@ -17,6 +18,8 @@ final class AdministratorLibraryAuthorController extends Controller
 {
     public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', Author::class);
+
         $search = $request->input('search');
 
         $authors = Author::query()
@@ -48,6 +51,8 @@ final class AdministratorLibraryAuthorController extends Controller
 
     public function create(): Response
     {
+        Gate::authorize('create', Author::class);
+
         return Inertia::render('administrators/library/authors/edit', [
             'user' => $this->getUserProps(),
             'author' => null,
@@ -56,6 +61,8 @@ final class AdministratorLibraryAuthorController extends Controller
 
     public function store(LibraryAuthorRequest $request): JsonResponse|RedirectResponse
     {
+        Gate::authorize('create', Author::class);
+
         $author = Author::create($request->validated());
 
         if ($request->expectsJson()) {
@@ -77,6 +84,8 @@ final class AdministratorLibraryAuthorController extends Controller
 
     public function edit(Author $author): Response
     {
+        Gate::authorize('update', $author);
+
         return Inertia::render('administrators/library/authors/edit', [
             'user' => $this->getUserProps(),
             'author' => [
@@ -91,6 +100,8 @@ final class AdministratorLibraryAuthorController extends Controller
 
     public function update(LibraryAuthorRequest $request, Author $author): RedirectResponse
     {
+        Gate::authorize('update', $author);
+
         $author->update($request->validated());
 
         return redirect()
@@ -103,6 +114,8 @@ final class AdministratorLibraryAuthorController extends Controller
 
     public function destroy(Author $author): RedirectResponse
     {
+        Gate::authorize('delete', $author);
+
         $author->delete();
 
         return redirect()

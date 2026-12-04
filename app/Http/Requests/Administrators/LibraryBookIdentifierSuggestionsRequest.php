@@ -6,12 +6,13 @@ namespace Modules\LibrarySystem\Http\Requests\Administrators;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\LibrarySystem\Models\Book;
 
 final class LibraryBookIdentifierSuggestionsRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('viewAny', Book::class) ?? false;
     }
 
     public function rules(): array

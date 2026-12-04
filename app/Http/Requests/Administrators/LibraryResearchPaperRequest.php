@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace Modules\LibrarySystem\Http\Requests\Administrators;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Modules\LibrarySystem\Models\ResearchPaper;
 
 final class LibraryResearchPaperRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $paper = $this->route('researchPaper');
+
+        if ($paper instanceof ResearchPaper) {
+            return $this->user()?->can('update', $paper) ?? false;
+        }
+
+        return $this->user()?->can('create', ResearchPaper::class) ?? false;
     }
 
     public function rules(): array

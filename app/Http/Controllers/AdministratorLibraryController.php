@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\LibrarySystem\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\LibrarySystem\Enums\DigitalEditionStatus;
@@ -19,6 +20,18 @@ final class AdministratorLibraryController extends Controller
 {
     public function index(): Response
     {
+        $user = request()->user();
+        abort_unless(
+            $user instanceof User && (
+                $user->can('viewAny', Book::class)
+                || $user->can('viewAny', Author::class)
+                || $user->can('viewAny', Category::class)
+                || $user->can('viewAny', BorrowRecord::class)
+                || $user->can('viewAny', ResearchPaper::class)
+            ),
+            403
+        );
+
         $stats = [
             'total_books' => Book::count(),
             'available_copies' => (int) Book::sum('available_copies'),

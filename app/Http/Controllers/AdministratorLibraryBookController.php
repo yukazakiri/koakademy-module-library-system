@@ -37,6 +37,8 @@ final class AdministratorLibraryBookController extends Controller
 {
     public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', Book::class);
+
         $search = $request->input('search');
         $status = $request->input('status');
         $digital = $request->input('digital');
@@ -167,6 +169,8 @@ final class AdministratorLibraryBookController extends Controller
 
     public function create(Request $request, DigitalEditionAiDecisionService $aiDecision): Response
     {
+        Gate::authorize('create', Book::class);
+
         $requestedFormat = BookFormat::tryFrom((string) $request->query('format', BookFormat::Physical->value))
             ?? BookFormat::Physical;
 
@@ -201,6 +205,8 @@ final class AdministratorLibraryBookController extends Controller
 
     public function fieldValues(LibraryBookIdentifierSuggestionsRequest $request): JsonResponse
     {
+        Gate::authorize('viewAny', Book::class);
+
         $validated = $request->validated();
         $field = match ($validated['field']) {
             'isbn' => 'isbn',
@@ -226,6 +232,8 @@ final class AdministratorLibraryBookController extends Controller
 
     public function store(LibraryBookRequest $request, StoreDigitalEdition $storeDigitalEdition): RedirectResponse
     {
+        Gate::authorize('create', Book::class);
+
         $rawValidated = $request->validated();
         $validated = $this->normalizeBookData($rawValidated);
 
@@ -285,6 +293,8 @@ final class AdministratorLibraryBookController extends Controller
 
     public function edit(Book $book, DigitalEditionAiDecisionService $aiDecision): Response
     {
+        Gate::authorize('update', $book);
+
         $book->load('digitalEdition');
         $edition = $book->digitalEdition;
 
@@ -341,6 +351,8 @@ final class AdministratorLibraryBookController extends Controller
 
     public function update(LibraryBookRequest $request, Book $book): RedirectResponse
     {
+        Gate::authorize('update', $book);
+
         $rawValidated = $request->validated();
         $validated = $this->normalizeBookData($rawValidated);
 
@@ -372,6 +384,8 @@ final class AdministratorLibraryBookController extends Controller
 
     public function destroy(Book $book): RedirectResponse
     {
+        Gate::authorize('delete', $book);
+
         $this->deleteCoverImage($book);
 
         $book->delete();

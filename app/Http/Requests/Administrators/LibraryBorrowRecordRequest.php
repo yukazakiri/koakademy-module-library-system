@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace Modules\LibrarySystem\Http\Requests\Administrators;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Modules\LibrarySystem\Models\BorrowRecord;
 
 final class LibraryBorrowRecordRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $record = $this->route('borrowRecord');
+
+        if ($record instanceof BorrowRecord) {
+            return $this->user()?->can('update', $record) ?? false;
+        }
+
+        return $this->user()?->can('create', BorrowRecord::class) ?? false;
     }
 
     public function rules(): array

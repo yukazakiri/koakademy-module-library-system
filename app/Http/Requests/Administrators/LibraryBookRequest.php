@@ -10,12 +10,19 @@ use Illuminate\Validation\Validator;
 use Modules\LibrarySystem\Enums\BookFormat;
 use Modules\LibrarySystem\Enums\DigitalEditionVisibility;
 use Modules\LibrarySystem\Enums\DigitalRightsBasis;
+use Modules\LibrarySystem\Models\Book;
 
 final class LibraryBookRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $book = $this->route('book');
+
+        if ($book instanceof Book) {
+            return $this->user()?->can('update', $book) ?? false;
+        }
+
+        return $this->user()?->can('create', Book::class) ?? false;
     }
 
     public function rules(): array

@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace Modules\LibrarySystem\Http\Requests\Administrators;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Modules\LibrarySystem\Models\Author;
 
 final class LibraryAuthorRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $author = $this->route('author');
+
+        if ($author instanceof Author) {
+            return $this->user()?->can('update', $author) ?? false;
+        }
+
+        return $this->user()?->can('create', Author::class) ?? false;
     }
 
     public function rules(): array

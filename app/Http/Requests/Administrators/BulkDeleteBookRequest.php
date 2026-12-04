@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Modules\LibrarySystem\Http\Requests\Administrators;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Modules\LibrarySystem\Models\Book;
 
 final class BulkDeleteBookRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('delete', new Book) ?? false;
     }
 
     public function rules(): array
