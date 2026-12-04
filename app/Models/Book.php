@@ -89,6 +89,11 @@ final class Book extends Model
         return $this->hasMany(BorrowRecord::class);
     }
 
+    public function holds(): HasMany
+    {
+        return $this->hasMany(BookHold::class);
+    }
+
     public function digitalEdition(): HasOne
     {
         return $this->hasOne(DigitalEdition::class);

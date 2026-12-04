@@ -18,6 +18,7 @@ use Modules\LibrarySystem\Models\DigitalEdition;
 use Modules\LibrarySystem\Models\UserBookState;
 use Modules\LibrarySystem\Services\DigitalCatalogService;
 use Modules\LibrarySystem\Services\DigitalEditionDeliveryService;
+use Modules\LibrarySystem\Services\HoldReservationService;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 final class DigitalLibraryController extends Controller
@@ -25,6 +26,7 @@ final class DigitalLibraryController extends Controller
     public function __construct(
         private readonly DigitalCatalogService $catalog,
         private readonly DigitalEditionDeliveryService $delivery,
+        private readonly HoldReservationService $holds,
     ) {}
 
     public function index(DigitalLibraryCatalogRequest $request): Response
@@ -116,6 +118,7 @@ final class DigitalLibraryController extends Controller
 
         return Inertia::render('library/show', [
             'book' => $this->catalog->bookDetailData($book),
+            'hold_info' => $this->holds->patronHoldSummaryForBook($book, $authenticatedUser),
             'state' => [
                 'is_favorite' => $state?->favorited_at !== null,
                 'last_page' => $state?->last_page,

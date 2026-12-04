@@ -14,8 +14,10 @@ use Illuminate\Support\Facades\Schema;
 use Modules\LibrarySystem\Enums\BookFormat;
 use Modules\LibrarySystem\Enums\CopyCondition;
 use Modules\LibrarySystem\Enums\CopyStatus;
+use Modules\LibrarySystem\Enums\HoldStatus;
 use Modules\LibrarySystem\Models\Book;
 use Modules\LibrarySystem\Models\BookCopy;
+use Modules\LibrarySystem\Models\BookHold;
 use Modules\LibrarySystem\Models\BorrowRecord;
 use Modules\LibrarySystem\Models\LibraryFine;
 use RuntimeException;
@@ -27,6 +29,7 @@ final class CirculationDeskService
         private readonly CirculationPolicyService $policyService,
         private readonly LibraryFineService $fineService,
         private readonly LibraryClearanceHoldService $clearanceHoldService,
+        private readonly HoldReservationService $holdService,
     ) {}
 
     /**
@@ -68,6 +71,8 @@ final class CirculationDeskService
             ->map(function (BorrowRecord $record) use ($patron, $policy): array {
                 $record->setRelation('user', $patron);
                 $finePreview = $this->policyService->calculateOverdueFine($record);
+                $hasHoldBlocker = $record->book instanceof Book
+                    && $this->holdService->hasActiveHoldBlockingRenewal($record->book, $patron->id);
 
                 return [
                     'id' => $record->id,
@@ -83,7 +88,8 @@ final class CirculationDeskService
                     'accrued_fine' => $finePreview['amount'],
                     'renewals_count' => (int) $record->renewals_count,
                     'max_renewals' => $policy->max_renewals,
-                    'can_renew' => (int) $record->renewals_count < $policy->max_renewals,
+                    'has_hold_queue' => $hasHoldBlocker,
+                    'can_renew' => (int) $record->renewals_count < $policy->max_renewals && ! $hasHoldBlocker,
                 ];
             })
             ->values();
@@ -111,6 +117,30 @@ final class CirculationDeskService
             : collect();
 
         $libraryHolds = $this->clearanceHoldService->activeLibraryHoldsForUser($patron);
+        $bookHolds = Schema::hasTable('library_book_holds')
+            ? BookHold::query()
+                ->with(['book:id,title,call_number', 'bookCopy:id,accession_number,barcode,shelf_location'])
+                ->where('user_id', $patron->id)
+                ->active()
+                ->orderByRaw("CASE WHEN status = 'ready' THEN 0 ELSE 1 END")
+                ->orderBy('placed_at')
+                ->get()
+                ->map(fn (BookHold $hold): array => [
+                    'id' => $hold->id,
+                    'book_id' => $hold->book_id,
+                    'book_title' => $hold->book?->title ?? 'Unknown Title',
+                    'book_copy_id' => $hold->book_copy_id,
+                    'accession_number' => $hold->bookCopy?->accession_number,
+                    'barcode' => $hold->bookCopy?->barcode,
+                    'status' => $hold->resolvedStatus()->value,
+                    'status_label' => $hold->resolvedStatus()->label(),
+                    'queue_position' => $hold->queue_position,
+                    'placed_at' => format_timestamp($hold->placed_at),
+                    'ready_at' => format_timestamp($hold->ready_at),
+                    'expires_at' => format_timestamp($hold->expires_at),
+                ])
+                ->values()
+            : collect();
         $overdueCount = $activeLoans->where('is_overdue', true)->count();
         $unpaidFines = round((float) $openFines->sum('balance'), 2);
 
@@ -140,10 +170,13 @@ final class CirculationDeskService
                 'overdue_count' => $overdueCount,
                 'unpaid_fines' => $unpaidFines,
                 'active_holds_count' => count($libraryHolds),
+                'book_holds_count' => $bookHolds->count(),
+                'ready_pickups_count' => $bookHolds->where('status', HoldStatus::Ready->value)->count(),
             ],
             'active_loans' => $activeLoans->all(),
             'open_fines' => $openFines->all(),
             'library_holds' => $libraryHolds,
+            'book_holds' => $bookHolds->all(),
         ];
     }
 
@@ -197,6 +230,15 @@ final class CirculationDeskService
         }
 
         $activeBorrow = $copy?->activeBorrowRecord;
+        $reservedHold = $copy instanceof BookCopy
+            && $copy->resolvedStatus() === CopyStatus::Reserved
+            && Schema::hasTable('library_book_holds')
+            ? BookHold::query()
+                ->with('user:id,name,email')
+                ->where('book_copy_id', $copy->id)
+                ->ready()
+                ->first()
+            : null;
 
         return [
             'book' => [
@@ -234,6 +276,13 @@ final class CirculationDeskService
                 'is_overdue' => $activeBorrow->isOverdue(),
                 'days_overdue' => $activeBorrow->days_overdue,
             ] : null,
+            'reserved_for_hold' => $reservedHold instanceof BookHold ? [
+                'id' => $reservedHold->id,
+                'patron_id' => $reservedHold->user_id,
+                'patron_name' => $reservedHold->user?->name,
+                'patron_email' => $reservedHold->user?->email,
+                'expires_at' => format_timestamp($reservedHold->expires_at),
+            ] : null,
         ];
     }
 
@@ -263,6 +312,19 @@ final class CirculationDeskService
                 throw new RuntimeException('Digital-only eBooks cannot be checked out as physical loans.');
             }
 
+            $patronHold = Schema::hasTable('library_book_holds')
+                ? BookHold::query()
+                    ->where('book_id', $lockedBook->id)
+                    ->where('user_id', $patron->id)
+                    ->active()
+                    ->orderByRaw("CASE WHEN status = 'ready' THEN 0 ELSE 1 END")
+                    ->lockForUpdate()
+                    ->first()
+                : null;
+
+            $fulfillingReadyHold = $patronHold instanceof BookHold
+                && $patronHold->resolvedStatus() === HoldStatus::Ready;
+
             $lockedCopy = null;
             if ($copy instanceof BookCopy) {
                 $lockedCopy = BookCopy::query()
@@ -270,6 +332,12 @@ final class CirculationDeskService
                     ->where('book_id', $lockedBook->id)
                     ->lockForUpdate()
                     ->firstOrFail();
+            } elseif ($fulfillingReadyHold && $patronHold->book_copy_id !== null) {
+                $lockedCopy = BookCopy::query()
+                    ->whereKey($patronHold->book_copy_id)
+                    ->where('book_id', $lockedBook->id)
+                    ->lockForUpdate()
+                    ->first();
             } elseif (Schema::hasTable('library_book_copies') && $lockedBook->copies()->exists()) {
                 $lockedCopy = BookCopy::query()
                     ->where('book_id', $lockedBook->id)
@@ -283,15 +351,33 @@ final class CirculationDeskService
                 }
             }
 
+            $copyMatchesPatronReadyHold = $fulfillingReadyHold
+                && $lockedCopy instanceof BookCopy
+                && $lockedCopy->resolvedStatus() === CopyStatus::Reserved
+                && (int) $patronHold->book_copy_id === (int) $lockedCopy->id;
+
+            $legacyReadyHoldWithoutCopies = $fulfillingReadyHold
+                && ! $lockedCopy instanceof BookCopy
+                && $patronHold->book_copy_id === null;
+
             // Physical/reference hard blocks cannot be overridden
-            if ($lockedCopy instanceof BookCopy && ! $lockedCopy->resolvedStatus()->isAvailableForLoan()) {
-                throw new RuntimeException(sprintf('Copy %s is not available (status: %s).', $lockedCopy->accession_number, $lockedCopy->resolvedStatus()->label()));
-            }
-            if (! $lockedCopy instanceof BookCopy && $lockedBook->available_copies <= 0) {
+            if ($lockedCopy instanceof BookCopy) {
+                if (! $copyMatchesPatronReadyHold && ! $lockedCopy->resolvedStatus()->isAvailableForLoan()) {
+                    if ($lockedCopy->resolvedStatus() === CopyStatus::Reserved) {
+                        throw new RuntimeException(sprintf('Copy %s is reserved on hold for another patron.', $lockedCopy->accession_number));
+                    }
+                    throw new RuntimeException(sprintf('Copy %s is not available (status: %s).', $lockedCopy->accession_number, $lockedCopy->resolvedStatus()->label()));
+                }
+            } elseif (! $legacyReadyHoldWithoutCopies && $lockedBook->available_copies <= 0) {
                 throw new RuntimeException('This book has no available copies left.');
             }
 
-            $eligibility = $this->policyService->evaluateBorrowerEligibility($patron, $lockedBook, $lockedCopy);
+            $eligibility = $this->policyService->evaluateBorrowerEligibility(
+                $patron,
+                $lockedBook,
+                $lockedCopy,
+                $copyMatchesPatronReadyHold || $legacyReadyHoldWithoutCopies,
+            );
             $libraryHolds = $this->clearanceHoldService->activeLibraryHoldsForUser($patron);
             $blockers = $eligibility['blockers'];
 
@@ -338,7 +424,15 @@ final class CirculationDeskService
                 $record->setRelation('bookCopy', $lockedCopy);
             }
 
-            $this->stockService->recordCreated($record);
+            if ($legacyReadyHoldWithoutCopies) {
+                // Available copy was already decremented when hold became ready.
+            } else {
+                $this->stockService->recordCreated($record);
+            }
+
+            if ($patronHold instanceof BookHold) {
+                $this->holdService->fulfillHoldOnCheckout($patronHold, $record);
+            }
 
             return $record->fresh(['book', 'bookCopy', 'user']);
         });
@@ -401,18 +495,28 @@ final class CirculationDeskService
 
             $this->stockService->recordUpdated($lockedRecord, $originalBookId, $originalStatus, $originalCopyId);
 
-            if ($condition !== null && $lockedRecord->bookCopy instanceof BookCopy && CopyCondition::tryFrom($condition) !== null) {
+            $assignedHold = null;
+            $returnedCopy = $lockedRecord->bookCopy instanceof BookCopy
+                ? BookCopy::query()->whereKey($lockedRecord->bookCopy->id)->lockForUpdate()->first()
+                : null;
+
+            if ($condition !== null && $returnedCopy instanceof BookCopy && CopyCondition::tryFrom($condition) !== null) {
                 $copyUpdate = ['condition' => $condition];
                 if ($condition === CopyCondition::Damaged->value) {
                     $copyUpdate['status'] = CopyStatus::Damaged->value;
                 }
-                $lockedRecord->bookCopy->forceFill($copyUpdate)->save();
+                $returnedCopy->forceFill($copyUpdate)->save();
                 $lockedBook?->syncInventoryCountsFromCopies();
+            }
+
+            if ($lockedBook instanceof Book && $condition !== CopyCondition::Damaged->value) {
+                $assignedHold = $this->holdService->assignNextQueuedHoldForBook($lockedBook, $returnedCopy);
             }
 
             return [
                 'record' => $lockedRecord->fresh(['book', 'bookCopy', 'user']),
                 'fine' => $fine,
+                'assigned_hold' => $assignedHold,
             ];
         });
 
@@ -457,6 +561,10 @@ final class CirculationDeskService
             $blockers = [];
             if ((int) $lockedRecord->renewals_count >= $policy->max_renewals) {
                 $blockers[] = sprintf('Maximum renewals reached (%d of %d).', (int) $lockedRecord->renewals_count, $policy->max_renewals);
+            }
+
+            if ($lockedRecord->book instanceof Book && $this->holdService->hasActiveHoldBlockingRenewal($lockedRecord->book, $patron->id)) {
+                $blockers[] = 'Another patron is waiting in the hold queue for this title.';
             }
 
             $unpaid = $this->fineService->openBalanceForUser($patron);

@@ -17,10 +17,12 @@ use Inertia\Response;
 use Modules\LibrarySystem\Enums\CopyCondition;
 use Modules\LibrarySystem\Models\Book;
 use Modules\LibrarySystem\Models\BookCopy;
+use Modules\LibrarySystem\Models\BookHold;
 use Modules\LibrarySystem\Models\BorrowRecord;
 use Modules\LibrarySystem\Models\LibraryFine;
 use Modules\LibrarySystem\Services\CirculationDeskService;
 use Modules\LibrarySystem\Services\LibraryClearanceHoldService;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 final class AdministratorLibraryCirculationController extends Controller
@@ -48,6 +50,9 @@ final class AdministratorLibraryCirculationController extends Controller
                 ->open()
                 ->get(['status', 'amount', 'amount_paid'])
                 ->sum(fn (LibraryFine $fine): float => $fine->balance()), 2),
+            'ready_pickups' => Schema::hasTable('library_book_holds')
+                ? BookHold::query()->ready()->count()
+                : 0,
         ];
 
         $recentActivity = BorrowRecord::query()
@@ -204,7 +209,15 @@ final class AdministratorLibraryCirculationController extends Controller
         $holdMessage = $result['holds_released'] > 0
             ? sprintf(' %d clearance hold(s) auto-released.', $result['holds_released'])
             : '';
-        $message = 'Book checked in successfully.'.$fineMessage.$holdMessage;
+        $assignedHold = $result['assigned_hold'] ?? null;
+        $assignedMessage = $assignedHold instanceof BookHold
+            ? sprintf(
+                ' Hold assigned! Set aside for %s (pickup until %s).',
+                $assignedHold->user?->name ?? 'waiting patron',
+                $assignedHold->expires_at?->toFormattedDateString() ?? 'pickup deadline',
+            )
+            : '';
+        $message = 'Book checked in successfully.'.$fineMessage.$holdMessage.$assignedMessage;
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json([
@@ -214,6 +227,13 @@ final class AdministratorLibraryCirculationController extends Controller
                     'amount' => (float) $result['fine']->amount,
                 ] : null,
                 'holds_released' => $result['holds_released'],
+                'assigned_hold' => $assignedHold instanceof BookHold ? [
+                    'id' => $assignedHold->id,
+                    'patron_id' => $assignedHold->user_id,
+                    'patron_name' => $assignedHold->user?->name,
+                    'accession_number' => $assignedHold->bookCopy?->accession_number,
+                    'expires_at' => format_timestamp($assignedHold->expires_at),
+                ] : null,
                 'patron' => $result['record']->user instanceof User
                     ? $this->desk->buildPatronDossier($result['record']->user)
                     : null,

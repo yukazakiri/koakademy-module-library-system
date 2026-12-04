@@ -13,9 +13,11 @@ use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCirculationContro
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCirculationPolicyController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryFineController;
+use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryHoldController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryResearchPaperController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryStateController;
+use Modules\LibrarySystem\Http\Controllers\LibraryHoldController;
 use Modules\LibrarySystem\Http\Middleware\EnsureLibraryModuleEnabled;
 
 Route::middleware([EnsureLibraryModuleEnabled::class])
@@ -53,6 +55,13 @@ Route::middleware(['auth', EnsureLibraryModuleEnabled::class])
         Route::delete('/books/{book}/bookmarks/{bookmark}', [DigitalLibraryStateController::class, 'removeBookmark'])
             ->middleware('throttle:60,1')
             ->name('books.bookmarks.destroy');
+
+        Route::post('/books/{book}/holds', [LibraryHoldController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('books.holds.store');
+        Route::delete('/holds/{hold}', [LibraryHoldController::class, 'destroy'])
+            ->middleware('throttle:30,1')
+            ->name('holds.destroy');
     });
 
 Route::middleware(['auth', 'administrators.only'])
@@ -125,6 +134,11 @@ Route::middleware(['auth', 'administrators.only'])
         Route::get('/library/borrow-records/{borrowRecord}/edit', [AdministratorLibraryBorrowRecordController::class, 'edit'])->name('library.borrow-records.edit');
         Route::put('/library/borrow-records/{borrowRecord}', [AdministratorLibraryBorrowRecordController::class, 'update'])->name('library.borrow-records.update');
         Route::delete('/library/borrow-records/{borrowRecord}', [AdministratorLibraryBorrowRecordController::class, 'destroy'])->name('library.borrow-records.destroy');
+
+        Route::get('/library/holds', [AdministratorLibraryHoldController::class, 'index'])->name('library.holds.index');
+        Route::post('/library/holds/expire-overdue', [AdministratorLibraryHoldController::class, 'expireOverdue'])->name('library.holds.expire-overdue');
+        Route::post('/library/holds/{hold}/fulfill', [AdministratorLibraryHoldController::class, 'fulfill'])->name('library.holds.fulfill');
+        Route::post('/library/holds/{hold}/cancel', [AdministratorLibraryHoldController::class, 'cancel'])->name('library.holds.cancel');
 
         Route::get('/library/policies', [AdministratorLibraryCirculationPolicyController::class, 'index'])->name('library.policies.index');
         Route::post('/library/policies', [AdministratorLibraryCirculationPolicyController::class, 'store'])->name('library.policies.store');

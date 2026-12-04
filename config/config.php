@@ -11,4 +11,12 @@ return [
         'download_url_minutes' => (int) env('LIBRARY_DOWNLOAD_URL_MINUTES', 5),
         'takedown_email' => env('LIBRARY_TAKEDOWN_EMAIL'),
     ],
+    'holds' => [
+        'pickup_window_days' => (int) env('LIBRARY_HOLD_PICKUP_DAYS', 3),
+        'max_active_holds_per_patron' => (int) env('LIBRARY_MAX_ACTIVE_HOLDS', 5),
+    ],
+    'notifications' => [
+        'due_soon_days' => (int) env('LIBRARY_DUE_SOON_DAYS', 2),
+        'license_expiry_days' => (int) env('LIBRARY_LICENSE_EXPIRY_DAYS', 30),
+    ],
 ];

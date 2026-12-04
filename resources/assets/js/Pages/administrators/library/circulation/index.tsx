@@ -35,6 +35,7 @@ interface DeskStats {
     due_today: number;
     overdue: number;
     open_fines_total: number;
+    ready_pickups?: number;
 }
 
 interface RecentActivityItem {
@@ -87,6 +88,21 @@ interface LibraryHold {
     placed_by?: string | null;
 }
 
+interface PatronBookHold {
+    id: number;
+    book_id: number;
+    book_title: string;
+    book_copy_id?: number | null;
+    accession_number?: string | null;
+    barcode?: string | null;
+    status: "queued" | "ready";
+    status_label: string;
+    queue_position: number;
+    placed_at?: string | null;
+    ready_at?: string | null;
+    expires_at?: string | null;
+}
+
 interface PatronDossier {
     user: {
         id: number;
@@ -111,10 +127,13 @@ interface PatronDossier {
         overdue_count: number;
         unpaid_fines: number;
         active_holds_count: number;
+        book_holds_count?: number;
+        ready_pickups_count?: number;
     };
     active_loans: ActiveLoan[];
     open_fines: OpenFine[];
     library_holds: LibraryHold[];
+    book_holds?: PatronBookHold[];
 }
 
 interface ItemLookup {
@@ -381,6 +400,25 @@ export default function LibraryCirculationDesk({ user, stats, recent_activity, c
         }
     };
 
+    const handleFulfillPickupHold = async (hold: PatronBookHold) => {
+        setBusyAction(`fulfill-hold-${hold.id}`);
+        try {
+            const response = await window.axios.post<{ message: string; patron?: PatronDossier }>(
+                `/administrators/library/holds/${hold.id}/fulfill`,
+                {},
+            );
+            toast.success(response.data.message);
+            if (response.data.patron) {
+                setPatron(response.data.patron);
+            }
+            router.reload({ only: ["stats", "recent_activity"] });
+        } catch (error: any) {
+            toast.error(error?.response?.data?.message ?? "Could not fulfill pickup hold.");
+        } finally {
+            setBusyAction(null);
+        }
+    };
+
     const handleReleaseHolds = async () => {
         if (!patron) return;
         setBusyAction("release-holds");
@@ -636,6 +674,49 @@ export default function LibraryCirculationDesk({ user, stats, recent_activity, c
                                             ))
                                         )}
                                     </div>
+
+                                    {/* Active Book Reservations / Pickups */}
+                                    {patron.book_holds && patron.book_holds.length > 0 && (
+                                        <div className="space-y-2">
+                                            <p className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+                                                Book Holds &amp; Pickups ({patron.book_holds.length})
+                                            </p>
+                                            {patron.book_holds.map((hold) => (
+                                                <div
+                                                    key={hold.id}
+                                                    className="border-border/70 bg-background/80 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs"
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="text-foreground truncate font-semibold">{hold.book_title}</p>
+                                                        <p className="text-muted-foreground text-[11px]">
+                                                            {hold.status === "ready"
+                                                                ? `${hold.accession_number ? `Copy ${hold.accession_number} · ` : ""}Pickup by ${formatDate(hold.expires_at)}`
+                                                                : `Waitlist position #${hold.queue_position}`}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <Badge
+                                                            variant={hold.status === "ready" ? "success-light" : "warning-light"}
+                                                            size="xs"
+                                                            radius="full"
+                                                        >
+                                                            {hold.status_label}
+                                                        </Badge>
+                                                        {hold.status === "ready" && (
+                                                            <Button
+                                                                type="button"
+                                                                size="xs"
+                                                                disabled={busyAction === `fulfill-hold-${hold.id}`}
+                                                                onClick={() => handleFulfillPickupHold(hold)}
+                                                            >
+                                                                Check Out
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
 
                                     {/* Open Fines */}
                                     {patron.open_fines.length > 0 && (

@@ -67,6 +67,27 @@ interface BookCitations {
     bibtex: string;
 }
 
+interface UserHoldInfo {
+    id: number;
+    status: "queued" | "ready" | "fulfilled" | "cancelled" | "expired";
+    status_label: string;
+    queue_position: number;
+    placed_at: string | null;
+    ready_at: string | null;
+    expires_at: string | null;
+    accession_number: string | null;
+    shelf_location: string | null;
+}
+
+interface HoldInfo {
+    queue_count: number;
+    ready_count: number;
+    can_place_hold: boolean;
+    cannot_place_reason: string | null;
+    pickup_window_days: number;
+    user_hold: UserHoldInfo | null;
+}
+
 interface BookDetail {
     id: number;
     format?: string;
@@ -115,6 +136,7 @@ interface AccessProps {
 interface Props {
     auth?: { user?: User | null };
     book: BookDetail;
+    hold_info?: HoldInfo;
     state: {
         is_favorite: boolean;
         last_page: number | null;
@@ -140,7 +162,7 @@ function formatFileSize(bytes?: number | null): string | null {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function DigitalLibraryShow({ auth, book, state, related, takedown_email, access }: Props) {
+export default function DigitalLibraryShow({ auth, book, hold_info, state, related, takedown_email, access }: Props) {
     const user = auth?.user ?? null;
     const isAuthenticated = Boolean(user);
     const readRequiresAuth = access?.read_requires_auth ?? (!isAuthenticated && book.available_online && Boolean(book.requires_account_to_read));
@@ -159,6 +181,31 @@ export default function DigitalLibraryShow({ auth, book, state, related, takedow
     const [dismissedReadyBanner, setDismissedReadyBanner] = useState(false);
     const [citationStyle, setCitationStyle] = useState<keyof BookCitations>("apa");
     const [copiedCitation, setCopiedCitation] = useState(false);
+    const [holdPending, setHoldPending] = useState(false);
+
+    const handlePlaceHold = () => {
+        if (!isAuthenticated) {
+            window.location.href = loginUrl;
+            return;
+        }
+        setHoldPending(true);
+        router.post(
+            `/library/books/${book.id}/holds`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setHoldPending(false),
+            },
+        );
+    };
+
+    const handleCancelHold = (holdId: number) => {
+        setHoldPending(true);
+        router.delete(`/library/holds/${holdId}`, {
+            preserveScroll: true,
+            onFinish: () => setHoldPending(false),
+        });
+    };
 
     const copyCitation = async () => {
         const text = book.citations?.[citationStyle];
@@ -543,6 +590,84 @@ export default function DigitalLibraryShow({ auth, book, state, related, takedow
                                                 Earliest expected return:{" "}
                                                 <strong>{new Date(book.physical_availability.next_due_date).toLocaleDateString()}</strong>
                                             </span>
+                                        </div>
+                                    )}
+
+                                    {book.physical_availability.is_circulating && hold_info && (
+                                        <div className="border-border/70 bg-background/80 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-xs">
+                                            <div className="space-y-1">
+                                                {hold_info.user_hold ? (
+                                                    <>
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <Badge
+                                                                variant={hold_info.user_hold.status === "ready" ? "success-light" : "warning-light"}
+                                                                size="xs"
+                                                                radius="full"
+                                                            >
+                                                                {hold_info.user_hold.status === "ready"
+                                                                    ? "Ready for Pickup"
+                                                                    : `Waitlist Position #${hold_info.user_hold.queue_position}`}
+                                                            </Badge>
+                                                            {hold_info.user_hold.accession_number && (
+                                                                <span className="font-mono text-[11px] font-medium">
+                                                                    Copy {hold_info.user_hold.accession_number}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className="text-muted-foreground">
+                                                            {hold_info.user_hold.status === "ready"
+                                                                ? `Held at the circulation desk until ${
+                                                                      hold_info.user_hold.expires_at
+                                                                          ? new Date(hold_info.user_hold.expires_at).toLocaleDateString()
+                                                                          : "pickup deadline"
+                                                                  }.`
+                                                                : `You will be assigned the next returned copy automatically (${hold_info.queue_count} in queue).`}
+                                                        </p>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <p className="text-foreground font-semibold">
+                                                            {book.physical_availability.available_copies > 0
+                                                                ? "Reserve a copy for desk pickup"
+                                                                : "All physical copies are currently checked out"}
+                                                        </p>
+                                                        <p className="text-muted-foreground">
+                                                            {hold_info.cannot_place_reason
+                                                                ? hold_info.cannot_place_reason
+                                                                : book.physical_availability.available_copies > 0
+                                                                  ? `Held for ${hold_info.pickup_window_days} day(s) at the circulation desk once reserved.`
+                                                                  : `Join the FIFO waitlist (${hold_info.queue_count} waiting). We'll hold the next returned copy for ${hold_info.pickup_window_days} day(s).`}
+                                                        </p>
+                                                    </>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                {hold_info.user_hold ? (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        disabled={holdPending}
+                                                        onClick={() => handleCancelHold(hold_info.user_hold!.id)}
+                                                    >
+                                                        {holdPending ? "Updating…" : "Cancel Hold"}
+                                                    </Button>
+                                                ) : isAuthenticated ? (
+                                                    hold_info.can_place_hold && (
+                                                        <Button type="button" size="sm" disabled={holdPending} onClick={handlePlaceHold}>
+                                                            {holdPending
+                                                                ? "Submitting…"
+                                                                : book.physical_availability.available_copies > 0
+                                                                  ? "Reserve for Pickup"
+                                                                  : "Join Waitlist"}
+                                                        </Button>
+                                                    )
+                                                ) : (
+                                                    <a href={loginUrl} className={cn(buttonVariants({ size: "sm", variant: "outline" }))}>
+                                                        Sign in to Reserve
+                                                    </a>
+                                                )}
+                                            </div>
                                         </div>
                                     )}
 

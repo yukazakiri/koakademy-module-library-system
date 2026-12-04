@@ -129,7 +129,12 @@ final class CirculationPolicyService
      *     unpaid_fines: float
      * }
      */
-    public function evaluateBorrowerEligibility(User $patron, Book $book, ?BookCopy $copy = null): array
+    public function evaluateBorrowerEligibility(
+        User $patron,
+        Book $book,
+        ?BookCopy $copy = null,
+        bool $fulfillingPatronHold = false,
+    ): array
     {
         $materialType = $copy?->resolvedMaterialType()->value ?? $book->resolvedMaterialType()->value;
         $policy = $this->policyFor($patron, $materialType);
@@ -144,12 +149,12 @@ final class CirculationPolicyService
         if ($copy instanceof BookCopy) {
             if (! $copy->resolvedMaterialType()->isLoanable()) {
                 $blockers[] = 'Reference copies are room-use only and cannot be checked out.';
-            } elseif (! $copy->resolvedStatus()->isAvailableForLoan()) {
+            } elseif (! $fulfillingPatronHold && ! $copy->resolvedStatus()->isAvailableForLoan()) {
                 $blockers[] = sprintf('Copy %s is currently %s.', $copy->accession_number, $copy->resolvedStatus()->label());
             }
         } elseif (! $book->resolvedMaterialType()->isLoanable()) {
             $blockers[] = 'Reference titles are room-use only and cannot be checked out.';
-        } elseif ($book->available_copies <= 0) {
+        } elseif (! $fulfillingPatronHold && $book->available_copies <= 0) {
             $blockers[] = 'No physical copies are currently available on the shelf.';
         }
 
