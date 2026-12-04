@@ -41,9 +41,21 @@ interface ResearchPaperItem {
     document_url?: string | null;
 }
 
+interface Paginated<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+}
+
 interface Props {
     user: User;
-    papers: ResearchPaperItem[];
+    papers: Paginated<ResearchPaperItem>;
     stats: {
         total: number;
         capstone: number;
@@ -112,6 +124,8 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
             onFinish: () => setDeleteTarget(null),
         });
     };
+
+    const paperRows = papers.data ?? [];
 
     return (
         <AdminLayout user={user} title="Research Papers">
@@ -230,7 +244,7 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
                 </div>
 
                 {/* Grid Content */}
-                {papers.length === 0 ? (
+                {paperRows.length === 0 ? (
                     <div className="bg-muted/40 animate-in fade-in-50 flex min-h-[400px] flex-col items-center justify-center rounded-lg border border-dashed p-8 text-center">
                         <div className="bg-muted flex h-20 w-20 items-center justify-center rounded-full">
                             <BookOpen className="text-muted-foreground h-10 w-10" />
@@ -248,8 +262,9 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
                         )}
                     </div>
                 ) : (
-                    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {papers.map((paper) => (
+                    <>
+                        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                            {paperRows.map((paper) => (
                             <Card key={paper.id} className="group border-muted/60 flex flex-col overflow-hidden transition-all hover:shadow-md">
                                 <div className="bg-muted relative aspect-[4/3] w-full overflow-hidden">
                                     {paper.cover_image_url ? (
@@ -342,7 +357,37 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
                                 </CardFooter>
                             </Card>
                         ))}
-                    </div>
+                        </div>
+
+                        {papers.last_page > 1 && (
+                            <div className="flex flex-col items-center justify-between gap-2 border-t pt-4 text-xs sm:flex-row">
+                                <p className="text-muted-foreground tabular-nums">
+                                    Showing {papers.from ?? 0}–{papers.to ?? 0} of {papers.total} papers (Page {papers.current_page} of{" "}
+                                    {papers.last_page})
+                                </p>
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={!papers.prev_page_url}
+                                        onClick={() => papers.prev_page_url && router.get(papers.prev_page_url, {}, { preserveState: true })}
+                                    >
+                                        Previous
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={!papers.next_page_url}
+                                        onClick={() => papers.next_page_url && router.get(papers.next_page_url, {}, { preserveState: true })}
+                                    >
+                                        Next
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+                    </>
                 )}
 
                 {/* Delete Dialog */}

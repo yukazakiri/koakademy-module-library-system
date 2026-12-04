@@ -94,6 +94,8 @@ Route::middleware(['auth', 'administrators.only'])
         Route::delete('/library/categories/{category}', [AdministratorLibraryCategoryController::class, 'destroy'])->name('library.categories.destroy');
 
         Route::get('/library/borrow-records', [AdministratorLibraryBorrowRecordController::class, 'index'])->name('library.borrow-records.index');
+        Route::get('/library/borrow-records/search-users', [AdministratorLibraryBorrowRecordController::class, 'searchUsers'])->name('library.borrow-records.search-users');
+        Route::get('/library/borrow-records/search-books', [AdministratorLibraryBorrowRecordController::class, 'searchBooks'])->name('library.borrow-records.search-books');
         Route::get('/library/borrow-records/create', [AdministratorLibraryBorrowRecordController::class, 'create'])->name('library.borrow-records.create');
         Route::post('/library/borrow-records', [AdministratorLibraryBorrowRecordController::class, 'store'])->name('library.borrow-records.store');
         Route::get('/library/borrow-records/{borrowRecord}/edit', [AdministratorLibraryBorrowRecordController::class, 'edit'])->name('library.borrow-records.edit');
@@ -101,6 +103,7 @@ Route::middleware(['auth', 'administrators.only'])
         Route::delete('/library/borrow-records/{borrowRecord}', [AdministratorLibraryBorrowRecordController::class, 'destroy'])->name('library.borrow-records.destroy');
 
         Route::get('/library/research-papers', [AdministratorLibraryResearchPaperController::class, 'index'])->name('library.research-papers.index');
+        Route::get('/library/research-papers/search-students', [AdministratorLibraryResearchPaperController::class, 'searchStudents'])->name('library.research-papers.search-students');
         Route::get('/library/research-papers/create', [AdministratorLibraryResearchPaperController::class, 'create'])->name('library.research-papers.create');
         Route::post('/library/research-papers', [AdministratorLibraryResearchPaperController::class, 'store'])->name('library.research-papers.store');
         Route::get('/library/research-papers/{researchPaper}/document', [AdministratorLibraryResearchPaperController::class, 'document'])->name('library.research-papers.document');

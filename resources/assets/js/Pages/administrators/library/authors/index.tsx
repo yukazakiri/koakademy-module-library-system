@@ -31,9 +31,21 @@ interface AuthorItem {
     books_count: number;
 }
 
+interface Paginated<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+}
+
 interface Props {
     user: User;
-    authors: AuthorItem[];
+    authors: Paginated<AuthorItem>;
     filters: {
         search?: string | null;
     };
@@ -69,6 +81,8 @@ export default function LibraryAuthorsIndex({ user, authors, filters, flash }: P
             onFinish: () => setDeleteTarget(null),
         });
     };
+
+    const authorRows = authors.data ?? [];
 
     return (
         <AdminLayout user={user} title="Library Authors">
@@ -129,14 +143,14 @@ export default function LibraryAuthorsIndex({ user, authors, filters, flash }: P
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {authors.length === 0 ? (
+                                {authorRows.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={5} className="text-muted-foreground h-24 text-center text-sm">
                                             No authors found.
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    authors.map((author) => (
+                                    authorRows.map((author) => (
                                         <TableRow key={author.id}>
                                             <TableCell className="text-foreground font-medium">{author.name}</TableCell>
                                             <TableCell className="text-muted-foreground text-sm">{author.nationality ?? "—"}</TableCell>
@@ -166,6 +180,35 @@ export default function LibraryAuthorsIndex({ user, authors, filters, flash }: P
                                 )}
                             </TableBody>
                         </Table>
+
+                        {authors.last_page > 1 && (
+                            <div className="mt-4 flex flex-col items-center justify-between gap-2 border-t pt-4 text-xs sm:flex-row">
+                                <p className="text-muted-foreground tabular-nums">
+                                    Showing {authors.from ?? 0}–{authors.to ?? 0} of {authors.total} authors (Page {authors.current_page} of{" "}
+                                    {authors.last_page})
+                                </p>
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={!authors.prev_page_url}
+                                        onClick={() => authors.prev_page_url && router.get(authors.prev_page_url, {}, { preserveState: true })}
+                                    >
+                                        Previous
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={!authors.next_page_url}
+                                        onClick={() => authors.next_page_url && router.get(authors.next_page_url, {}, { preserveState: true })}
+                                    >
+                                        Next
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
             </div>

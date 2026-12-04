@@ -6,12 +6,14 @@ namespace Modules\LibrarySystem\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\LibrarySystem\Enums\BookFormat;
 use Modules\LibrarySystem\Http\Requests\Administrators\LibraryBorrowRecordRequest;
 use Modules\LibrarySystem\Models\Book;
 use Modules\LibrarySystem\Models\BorrowRecord;
@@ -29,7 +31,10 @@ final class AdministratorLibraryBorrowRecordController extends Controller
 
         $search = $request->input('search');
         $status = $request->input('status');
+        $perPage = $request->integer('per_page', 20);
+        $perPage = in_array($perPage, [10, 20, 50, 100], true) ? $perPage : 20;
 
+        /** @var \Illuminate\Contracts\Pagination\LengthAwarePaginator $records */
         $records = BorrowRecord::query()
             ->with(['book', 'user'])
             ->when(is_string($search) && mb_trim($search) !== '', function ($query) use ($search): void {
@@ -51,9 +56,10 @@ final class AdministratorLibraryBorrowRecordController extends Controller
                 $query->where('status', $status);
             })
             ->orderByDesc('borrowed_at')
-            ->limit(50)
-            ->get()
-            ->map(fn (BorrowRecord $record): array => [
+            ->orderByDesc('id')
+            ->paginate($perPage)
+            ->withQueryString()
+            ->through(fn (BorrowRecord $record): array => [
                 'id' => $record->id,
                 'book' => [
                     'id' => $record->book?->id,
@@ -105,6 +111,63 @@ final class AdministratorLibraryBorrowRecordController extends Controller
         ]);
     }
 
+    public function searchUsers(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', BorrowRecord::class);
+
+        $search = mb_trim((string) $request->query('search', ''));
+
+        $options = User::query()
+            ->select(['id', 'name', 'email'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($nested) use ($search): void {
+                    $nested->whereLike('name', "%{$search}%")
+                        ->orWhereLike('email', "%{$search}%");
+                });
+            })
+            ->orderBy('name')
+            ->limit(25)
+            ->get()
+            ->map(fn (User $user): array => [
+                'value' => $user->id,
+                'label' => $user->name,
+                'email' => $user->email,
+            ])
+            ->values();
+
+        return response()->json(['options' => $options]);
+    }
+
+    public function searchBooks(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', BorrowRecord::class);
+
+        $search = mb_trim((string) $request->query('search', ''));
+
+        $options = Book::query()
+            ->select(['id', 'title', 'isbn', 'call_number', 'accession_number', 'available_copies'])
+            ->where('format', '!=', BookFormat::Ebook->value)
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($nested) use ($search): void {
+                    $nested->whereLike('title', "%{$search}%")
+                        ->orWhereLike('isbn', "%{$search}%")
+                        ->orWhereLike('call_number', "%{$search}%")
+                        ->orWhereLike('accession_number', "%{$search}%");
+                });
+            })
+            ->orderBy('title')
+            ->limit(25)
+            ->get()
+            ->map(fn (Book $book): array => [
+                'value' => $book->id,
+                'label' => $book->title,
+                'available_copies' => $book->available_copies,
+            ])
+            ->values();
+
+        return response()->json(['options' => $options]);
+    }
+
     public function create(): Response
     {
         Gate::authorize('create', BorrowRecord::class);
@@ -112,7 +175,7 @@ final class AdministratorLibraryBorrowRecordController extends Controller
         return Inertia::render('administrators/library/borrow-records/edit', [
             'user' => $this->getUserProps(),
             'record' => null,
-            'options' => $this->getBorrowOptions(),
+            'options' => $this->getBorrowOptions($borrowRecord),
         ]);
     }
 
@@ -171,7 +234,7 @@ final class AdministratorLibraryBorrowRecordController extends Controller
                 'fine_amount' => $borrowRecord->fine_amount,
                 'notes' => $borrowRecord->notes,
             ],
-            'options' => $this->getBorrowOptions(),
+            'options' => $this->getBorrowOptions($borrowRecord),
         ]);
     }
 
@@ -279,13 +342,37 @@ final class AdministratorLibraryBorrowRecordController extends Controller
         return $validated;
     }
 
-    private function getBorrowOptions(): array
+    private function getBorrowOptions(?BorrowRecord $record = null): array
     {
+        $books = Book::query()
+            ->select(['id', 'title', 'available_copies'])
+            ->where('format', '!=', BookFormat::Ebook->value)
+            ->orderBy('title')
+            ->limit(50)
+            ->get();
+
+        if ($record instanceof BorrowRecord && ! $books->contains('id', $record->book_id)) {
+            $selectedBook = Book::query()->select(['id', 'title', 'available_copies'])->find($record->book_id);
+            if ($selectedBook instanceof Book) {
+                $books->prepend($selectedBook);
+            }
+        }
+
+        $users = User::query()
+            ->select(['id', 'name', 'email'])
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
+
+        if ($record instanceof BorrowRecord && ! $users->contains('id', $record->user_id)) {
+            $selectedUser = User::query()->select(['id', 'name', 'email'])->find($record->user_id);
+            if ($selectedUser instanceof User) {
+                $users->prepend($selectedUser);
+            }
+        }
+
         return [
-            'books' => Book::query()
-                ->where('format', '!=', \Modules\LibrarySystem\Enums\BookFormat::Ebook->value)
-                ->orderBy('title')
-                ->get()
+            'books' => $books
                 ->map(fn (Book $book): array => [
                     'value' => $book->id,
                     'label' => $book->title,
@@ -293,10 +380,7 @@ final class AdministratorLibraryBorrowRecordController extends Controller
                 ])
                 ->values()
                 ->all(),
-            'users' => User::query()
-                ->orderBy('name')
-                ->limit(100)
-                ->get()
+            'users' => $users
                 ->map(fn (User $user): array => [
                     'value' => $user->id,
                     'label' => $user->name,

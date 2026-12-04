@@ -10,8 +10,9 @@ import { TagInput } from "@/components/ui/tag-input";
 import { Textarea } from "@/components/ui/textarea";
 import type { User } from "@/types/user";
 import { Head, Link, useForm } from "@inertiajs/react";
-import { FileText, GraduationCap, ImageIcon, Save, UploadCloud } from "lucide-react";
+import { FileText, GraduationCap, ImageIcon, Save, Search, UploadCloud } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { useDebouncedCallback } from "use-debounce";
 
 declare const route: any;
 
@@ -90,8 +91,30 @@ export default function ResearchPaperEdit({ user, paper, options }: Props) {
     });
 
     const [coverUploadPreview, setCoverUploadPreview] = useState<string | null>(null);
+    const [studentOptions, setStudentOptions] = useState<MultiSelectOption[]>(options.students);
+    const [studentSearch, setStudentSearch] = useState("");
     const coverPreview = coverUploadPreview ?? paper?.cover_image_url ?? null;
     const documentDownloadUrl = paper?.document_download_url ?? null;
+
+    const searchStudents = useDebouncedCallback(async (term: string) => {
+        try {
+            const response = await window.axios.get<{ options: MultiSelectOption[] }>(
+                "/administrators/library/research-papers/search-students",
+                { params: { search: term } },
+            );
+            const fetched = response.data.options ?? [];
+            setStudentOptions((previous) => {
+                const selectedPreserved = previous.filter((opt) => form.data.student_ids.includes(opt.value));
+                const merged = new Map<string, MultiSelectOption>();
+                for (const opt of [...selectedPreserved, ...fetched]) {
+                    merged.set(opt.value, opt);
+                }
+                return [...merged.values()];
+            });
+        } catch {
+            // Keep existing options if lookup fails
+        }
+    }, 250);
 
     const currentYear = new Date().getFullYear();
     const years = Array.from({ length: 50 }, (_, i) => String(currentYear - i));
@@ -197,12 +220,25 @@ export default function ResearchPaperEdit({ user, paper, options }: Props) {
                                 </div>
                                 <div className="space-y-2 sm:col-span-2">
                                     <Label>Students (Authors)</Label>
+                                    <div className="relative">
+                                        <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-3.5 w-3.5" />
+                                        <Input
+                                            value={studentSearch}
+                                            onChange={(event) => {
+                                                const value = event.target.value;
+                                                setStudentSearch(value);
+                                                void searchStudents(value);
+                                            }}
+                                            placeholder="Search all students by name, Student ID, or LRN..."
+                                            className="h-8 pl-8 text-xs"
+                                        />
+                                    </div>
                                     <MultiSelect
-                                        options={options.students}
+                                        options={studentOptions}
                                         selected={form.data.student_ids}
                                         onChange={(selected) => form.setData("student_ids", selected)}
                                         placeholder="Select student authors"
-                                        searchPlaceholder="Search students..."
+                                        searchPlaceholder="Filter loaded students..."
                                     />
                                     {form.errors.student_ids && <p className="text-destructive text-xs">{form.errors.student_ids}</p>}
                                 </div>

@@ -7,6 +7,7 @@ namespace Modules\LibrarySystem\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Student;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -32,7 +33,10 @@ final class AdministratorLibraryResearchPaperController extends Controller
         $type = $request->input('type');
         $status = $request->input('status');
         $visibility = $request->input('visibility');
+        $perPage = $request->integer('per_page', 20);
+        $perPage = in_array($perPage, [10, 20, 50, 100], true) ? $perPage : 20;
 
+        /** @var \Illuminate\Contracts\Pagination\LengthAwarePaginator $papers */
         $papers = ResearchPaper::query()
             ->with(['students', 'student', 'course'])
             ->when(is_string($search) && mb_trim($search) !== '', function ($query) use ($search): void {
@@ -59,9 +63,10 @@ final class AdministratorLibraryResearchPaperController extends Controller
             })
             ->orderByDesc('publication_year')
             ->orderBy('title')
-            ->limit(50)
-            ->get()
-            ->map(fn (ResearchPaper $paper): array => [
+            ->orderBy('id')
+            ->paginate($perPage)
+            ->withQueryString()
+            ->through(fn (ResearchPaper $paper): array => [
                 'id' => $paper->id,
                 'title' => $paper->title,
                 'type' => $paper->type,
@@ -118,6 +123,34 @@ final class AdministratorLibraryResearchPaperController extends Controller
         ]);
     }
 
+    public function searchStudents(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', ResearchPaper::class);
+
+        $search = mb_trim((string) $request->query('search', ''));
+
+        $options = Student::query()
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($nested) use ($search): void {
+                    $nested->whereLike('first_name', "%{$search}%")
+                        ->orWhereLike('last_name', "%{$search}%")
+                        ->orWhereLike('student_id', "%{$search}%")
+                        ->orWhereLike('lrn', "%{$search}%");
+                });
+            })
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->limit(25)
+            ->get()
+            ->map(fn (Student $student): array => [
+                'value' => (string) $student->id,
+                'label' => $student->full_name,
+            ])
+            ->values();
+
+        return response()->json(['options' => $options]);
+    }
+
     public function create(): Response
     {
         Gate::authorize('create', ResearchPaper::class);
@@ -125,7 +158,7 @@ final class AdministratorLibraryResearchPaperController extends Controller
         return Inertia::render('administrators/library/research-papers/edit', [
             'user' => $this->getUserProps(),
             'paper' => null,
-            'options' => $this->getResearchOptions(),
+            'options' => $this->getResearchOptions($researchPaper),
         ]);
     }
 
@@ -192,7 +225,7 @@ final class AdministratorLibraryResearchPaperController extends Controller
                 'notes' => $researchPaper->notes,
                 'cover_image_url' => $this->resolveCoverImageUrl($researchPaper),
             ],
-            'options' => $this->getResearchOptions(),
+            'options' => $this->getResearchOptions($researchPaper),
         ]);
     }
 
@@ -283,13 +316,30 @@ final class AdministratorLibraryResearchPaperController extends Controller
         return $disk->response($path, $filename, $headers, ResponseHeaderBag::DISPOSITION_INLINE);
     }
 
-    private function getResearchOptions(): array
+    private function getResearchOptions(?ResearchPaper $paper = null): array
     {
+        $students = Student::query()
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->limit(50)
+            ->get();
+
+        if ($paper instanceof ResearchPaper) {
+            $paper->loadMissing(['students', 'student']);
+            $attached = $paper->students;
+            if ($attached->isEmpty() && $paper->student instanceof Student) {
+                $attached = collect([$paper->student]);
+            }
+
+            foreach ($attached as $selectedStudent) {
+                if (! $students->contains('id', $selectedStudent->id)) {
+                    $students->prepend($selectedStudent);
+                }
+            }
+        }
+
         return [
-            'students' => Student::query()
-                ->orderBy('last_name')
-                ->limit(100)
-                ->get()
+            'students' => $students
                 ->map(fn (Student $student): array => [
                     'value' => (string) $student->id,
                     'label' => $student->full_name,

@@ -7,8 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { User } from "@/types/user";
 import { Head, Link, useForm } from "@inertiajs/react";
-import { ClipboardCheck, Save } from "lucide-react";
-import type { FormEvent } from "react";
+import { ClipboardCheck, Save, Search } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { useDebouncedCallback } from "use-debounce";
 
 declare const route: any;
 
@@ -38,6 +39,7 @@ interface BorrowRecordItem {
 interface SelectOption {
     value: string | number;
     label: string;
+    email?: string;
     available_copies?: number;
 }
 
@@ -56,17 +58,62 @@ const formatDateTimeLocal = (value?: string | null) => {
     return value.replace(" ", "T").slice(0, 16);
 };
 
+const toLocalInputString = (date: Date) => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
 export default function LibraryBorrowRecordEdit({ user, record, options }: Props) {
+    const defaultBorrowedAt = record ? formatDateTimeLocal(record.borrowed_at) : toLocalInputString(new Date());
+    const defaultDueDate = record
+        ? formatDateTimeLocal(record.due_date)
+        : toLocalInputString(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
+
     const form = useForm<BorrowRecordFormData>({
         book_id: record?.book_id ? String(record.book_id) : "",
         user_id: record?.user_id ? String(record.user_id) : "",
-        borrowed_at: formatDateTimeLocal(record?.borrowed_at),
-        due_date: formatDateTimeLocal(record?.due_date),
+        borrowed_at: defaultBorrowedAt,
+        due_date: defaultDueDate,
         returned_at: formatDateTimeLocal(record?.returned_at),
         status: record?.status ?? "borrowed",
         fine_amount: record?.fine_amount ? String(record.fine_amount) : "0",
         notes: record?.notes ?? "",
     });
+
+    const [bookOptions, setBookOptions] = useState<SelectOption[]>(options.books);
+    const [userOptions, setUserOptions] = useState<SelectOption[]>(options.users);
+    const [bookQuery, setBookQuery] = useState("");
+    const [userQuery, setUserQuery] = useState("");
+
+    const searchBooks = useDebouncedCallback(async (term: string) => {
+        try {
+            const response = await window.axios.get<{ options: SelectOption[] }>("/administrators/library/borrow-records/search-books", {
+                params: { search: term },
+            });
+            const fetched = response.data.options ?? [];
+            const selected = bookOptions.find((item) => String(item.value) === form.data.book_id);
+            setBookOptions(
+                selected && !fetched.some((item) => String(item.value) === String(selected.value)) ? [selected, ...fetched] : fetched,
+            );
+        } catch {
+            // Keep existing options if transient lookup fails
+        }
+    }, 250);
+
+    const searchUsers = useDebouncedCallback(async (term: string) => {
+        try {
+            const response = await window.axios.get<{ options: SelectOption[] }>("/administrators/library/borrow-records/search-users", {
+                params: { search: term },
+            });
+            const fetched = response.data.options ?? [];
+            const selected = userOptions.find((item) => String(item.value) === form.data.user_id);
+            setUserOptions(
+                selected && !fetched.some((item) => String(item.value) === String(selected.value)) ? [selected, ...fetched] : fetched,
+            );
+        } catch {
+            // Keep existing options if transient lookup fails
+        }
+    }, 250);
 
     const handleSubmit = (event: FormEvent) => {
         event.preventDefault();
@@ -115,12 +162,25 @@ export default function LibraryBorrowRecordEdit({ user, record, options }: Props
                     <CardContent className="grid gap-5 sm:grid-cols-2">
                         <div className="space-y-2">
                             <Label>Book</Label>
+                            <div className="relative">
+                                <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-3.5 w-3.5" />
+                                <Input
+                                    value={bookQuery}
+                                    onChange={(event) => {
+                                        const value = event.target.value;
+                                        setBookQuery(value);
+                                        void searchBooks(value);
+                                    }}
+                                    placeholder="Search title, ISBN, call or accession no..."
+                                    className="h-8 pl-8 text-xs"
+                                />
+                            </div>
                             <Select value={form.data.book_id} onValueChange={(value) => form.setData("book_id", value)}>
                                 <SelectTrigger>
                                     <SelectValue placeholder="Select book" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {options.books.map((book) => (
+                                    {bookOptions.map((book) => (
                                         <SelectItem key={book.value} value={String(book.value)}>
                                             {book.label}
                                             {typeof book.available_copies === "number" ? ` (${book.available_copies} available)` : ""}
@@ -132,14 +192,28 @@ export default function LibraryBorrowRecordEdit({ user, record, options }: Props
                         </div>
                         <div className="space-y-2">
                             <Label>Borrower</Label>
+                            <div className="relative">
+                                <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-3.5 w-3.5" />
+                                <Input
+                                    value={userQuery}
+                                    onChange={(event) => {
+                                        const value = event.target.value;
+                                        setUserQuery(value);
+                                        void searchUsers(value);
+                                    }}
+                                    placeholder="Search borrower by name or email..."
+                                    className="h-8 pl-8 text-xs"
+                                />
+                            </div>
                             <Select value={form.data.user_id} onValueChange={(value) => form.setData("user_id", value)}>
                                 <SelectTrigger>
                                     <SelectValue placeholder="Select borrower" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {options.users.map((borrower) => (
+                                    {userOptions.map((borrower) => (
                                         <SelectItem key={borrower.value} value={String(borrower.value)}>
                                             {borrower.label}
+                                            {borrower.email ? ` (${borrower.email})` : ""}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>

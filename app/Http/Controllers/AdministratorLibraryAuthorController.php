@@ -21,7 +21,10 @@ final class AdministratorLibraryAuthorController extends Controller
         Gate::authorize('viewAny', Author::class);
 
         $search = $request->input('search');
+        $perPage = $request->integer('per_page', 20);
+        $perPage = in_array($perPage, [10, 20, 50, 100], true) ? $perPage : 20;
 
+        /** @var \Illuminate\Contracts\Pagination\LengthAwarePaginator $authors */
         $authors = Author::query()
             ->withCount('books')
             ->when(is_string($search) && mb_trim($search) !== '', function ($query) use ($search): void {
@@ -32,9 +35,10 @@ final class AdministratorLibraryAuthorController extends Controller
                 });
             })
             ->orderBy('name')
-            ->limit(50)
-            ->get()
-            ->map(fn (Author $author): array => [
+            ->orderBy('id')
+            ->paginate($perPage)
+            ->withQueryString()
+            ->through(fn (Author $author): array => [
                 'id' => $author->id,
                 'name' => $author->name,
                 'nationality' => $author->nationality,

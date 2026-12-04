@@ -38,9 +38,21 @@ interface BorrowRecordItem {
     days_overdue: number;
 }
 
+interface Paginated<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+}
+
 interface Props {
     user: User;
-    records: BorrowRecordItem[];
+    records: Paginated<BorrowRecordItem>;
     stats: {
         total: number;
         borrowed: number;
@@ -110,6 +122,8 @@ export default function LibraryBorrowRecordsIndex({ user, records, stats, filter
             onFinish: () => setDeleteTarget(null),
         });
     };
+
+    const recordRows = records.data ?? [];
 
     return (
         <AdminLayout user={user} title="Borrow Records">
@@ -191,14 +205,14 @@ export default function LibraryBorrowRecordsIndex({ user, records, stats, filter
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {records.length === 0 ? (
+                                {recordRows.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={7} className="text-muted-foreground h-24 text-center text-sm">
                                             No borrow records found.
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    records.map((record) => (
+                                    recordRows.map((record) => (
                                         <TableRow key={record.id}>
                                             <TableCell>
                                                 <div className="space-y-1">
@@ -245,6 +259,35 @@ export default function LibraryBorrowRecordsIndex({ user, records, stats, filter
                                 )}
                             </TableBody>
                         </Table>
+
+                        {records.last_page > 1 && (
+                            <div className="mt-4 flex flex-col items-center justify-between gap-2 border-t pt-4 text-xs sm:flex-row">
+                                <p className="text-muted-foreground tabular-nums">
+                                    Showing {records.from ?? 0}–{records.to ?? 0} of {records.total} records (Page {records.current_page} of{" "}
+                                    {records.last_page})
+                                </p>
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={!records.prev_page_url}
+                                        onClick={() => records.prev_page_url && router.get(records.prev_page_url, {}, { preserveState: true })}
+                                    >
+                                        Previous
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={!records.next_page_url}
+                                        onClick={() => records.next_page_url && router.get(records.next_page_url, {}, { preserveState: true })}
+                                    >
+                                        Next
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
             </div>
