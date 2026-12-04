@@ -11,14 +11,21 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\LibrarySystem\Enums\BookFormat;
+use Modules\LibrarySystem\Enums\CopyStatus;
 use Modules\LibrarySystem\Enums\DigitalEditionVisibility;
+use Modules\LibrarySystem\Enums\MaterialType;
 use Modules\LibrarySystem\Models\Book;
+use Modules\LibrarySystem\Models\BookCopy;
+use Modules\LibrarySystem\Models\BorrowRecord;
 use Modules\LibrarySystem\Models\Category;
 use Modules\LibrarySystem\Models\DigitalEdition;
 use Modules\LibrarySystem\Models\UserBookState;
 
 final class DigitalCatalogService
 {
+    public function __construct(
+        private readonly CitationFormatterService $citations,
+    ) {}
     /**
      * @param  array<string, mixed>  $filters
      */
@@ -33,6 +40,7 @@ final class DigitalCatalogService
             ->select([
                 'id',
                 'format',
+                'material_type',
                 'title',
                 'isbn',
                 'call_number',
@@ -44,10 +52,15 @@ final class DigitalCatalogService
                 'description',
                 'cover_image',
                 'cover_image_path',
+                'total_copies',
+                'available_copies',
+                'location',
+                'status',
                 'created_at',
             ])
             ->with([
                 'author:id,name',
+                'authors:id,name',
                 'category:id,name,color',
                 'digitalEdition' => fn ($query) => $query
                     ->catalogVisibleFor($user)
@@ -160,11 +173,12 @@ final class DigitalCatalogService
     public function relatedBooks(Book $book, ?User $user = null, int $limit = 4): Collection
     {
         $query = Book::query()
-            ->select(['id', 'format', 'title', 'author_id', 'category_id', 'publication_year', 'pages', 'description', 'cover_image', 'cover_image_path'])
+            ->select(['id', 'format', 'material_type', 'title', 'author_id', 'category_id', 'publication_year', 'pages', 'description', 'cover_image', 'cover_image_path', 'total_copies', 'available_copies', 'location'])
             ->where('category_id', $book->category_id)
             ->whereKeyNot($book->id)
             ->with([
                 'author:id,name',
+                'authors:id,name',
                 'category:id,name,color',
                 'digitalEdition' => fn ($query) => $query
                     ->catalogVisibleFor($user)
@@ -187,17 +201,26 @@ final class DigitalCatalogService
     public function bookCardData(Book $book): array
     {
         $edition = $book->digitalEdition;
+        $hasPhysicalCopies = ! $book->isEbookOnly() && (int) $book->total_copies > 0;
+        $authors = $this->authorNames($book);
 
         return [
             'id' => $book->id,
+            'format' => $book->resolvedFormat()->value,
+            'material_type' => $book->resolvedMaterialType()->value,
             'title' => $book->title,
-            'author' => $book->author?->name,
+            'author' => $authors !== [] ? implode(', ', $authors) : null,
+            'authors' => $authors,
             'category' => $book->category?->name,
             'category_color' => $book->category?->color,
             'publication_year' => $book->publication_year,
             'description' => Str::limit(strip_tags((string) $book->description), 150),
             'cover_image_url' => $this->coverImageUrl($book),
             'available_online' => $edition instanceof DigitalEdition,
+            'has_physical_copies' => $hasPhysicalCopies,
+            'total_copies' => (int) $book->total_copies,
+            'available_copies' => (int) $book->available_copies,
+            'location' => $book->location,
             'visibility' => $edition?->resolvedVisibility()->value,
             'requires_account_to_read' => $edition instanceof DigitalEdition && $edition->requiresAccountToRead(),
             'downloads_allowed' => $edition?->downloads_allowed ?? false,
@@ -212,14 +235,52 @@ final class DigitalCatalogService
     public function bookDetailData(Book $book): array
     {
         $edition = $book->digitalEdition;
+        $authors = $this->authorNames($book);
+        $materialType = $book->resolvedMaterialType();
+        $hasPhysicalCopies = ! $book->isEbookOnly() && (int) $book->total_copies > 0;
+        $totalCopies = (int) $book->total_copies;
+        $availableCopies = (int) $book->available_copies;
+
+        $nextDueDate = null;
+        if ($hasPhysicalCopies && $availableCopies <= 0) {
+            $earliestDue = BorrowRecord::query()
+                ->where('book_id', $book->id)
+                ->where('status', 'borrowed')
+                ->whereNotNull('due_date')
+                ->orderBy('due_date')
+                ->value('due_date');
+
+            if ($earliestDue !== null) {
+                $nextDueDate = format_timestamp($earliestDue);
+            }
+        }
+
+        $copiesSummary = $book->relationLoaded('copies')
+            ? $book->copies
+                ->where('status', '!=', CopyStatus::Weeded->value)
+                ->map(fn (BookCopy $copy): array => [
+                    'id' => $copy->id,
+                    'accession_number' => $copy->accession_number,
+                    'call_number' => $copy->call_number ?? $book->call_number,
+                    'shelf_location' => $copy->shelf_location ?? $book->location,
+                    'material_type' => $copy->resolvedMaterialType()->value,
+                    'status' => $copy->resolvedStatus()->value,
+                    'condition' => $copy->resolvedCondition()->value,
+                ])
+                ->values()
+                ->all()
+            : [];
 
         return [
             'id' => $book->id,
+            'format' => $book->resolvedFormat()->value,
+            'material_type' => $materialType->value,
             'title' => $book->title,
             'isbn' => $book->isbn,
             'call_number' => $book->call_number,
             'accession_number' => $book->accession_number,
-            'author' => $book->author?->name,
+            'author' => $authors !== [] ? implode(', ', $authors) : null,
+            'authors' => $authors,
             'author_biography' => $book->author?->biography,
             'category' => $book->category?->name,
             'category_color' => $book->category?->color,
@@ -238,7 +299,42 @@ final class DigitalCatalogService
             'rights_holder' => $edition?->rights_holder,
             'license_url' => $edition?->license_url,
             'rights_expires_at' => $edition?->rights_expires_at?->toIso8601String(),
+            'physical_availability' => [
+                'has_physical_copies' => $hasPhysicalCopies,
+                'total_copies' => $totalCopies,
+                'available_copies' => $availableCopies,
+                'checked_out_copies' => max(0, $totalCopies - $availableCopies),
+                'material_type' => $materialType->value,
+                'material_type_label' => $materialType->label(),
+                'is_circulating' => $hasPhysicalCopies && $materialType->isLoanable(),
+                'shelf_location' => $book->location,
+                'next_due_date' => $nextDueDate,
+                'copies' => $copiesSummary,
+            ],
+            'citations' => $this->citations->forBook($book),
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function authorNames(Book $book): array
+    {
+        $names = [];
+        if ($book->relationLoaded('authors') && $book->authors->isNotEmpty()) {
+            foreach ($book->authors as $author) {
+                $name = mb_trim((string) $author->name);
+                if ($name !== '' && ! in_array($name, $names, true)) {
+                    $names[] = $name;
+                }
+            }
+        }
+
+        if ($names === [] && filled($book->author?->name)) {
+            $names[] = mb_trim((string) $book->author->name);
+        }
+
+        return $names;
     }
 
     private function applyGuestBookVisibility(Builder $query, ?User $user): void

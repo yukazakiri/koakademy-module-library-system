@@ -12,8 +12,11 @@ import {
     BookOpen,
     Building2,
     Calendar,
+    Check,
     CheckCircle2,
     ChevronRight,
+    Clock,
+    Copy,
     Download,
     FileText,
     Globe2,
@@ -22,6 +25,7 @@ import {
     Lock,
     Mail,
     MapPin,
+    Quote,
     Scale,
     ShieldCheck,
     UserRound,
@@ -33,13 +37,46 @@ import { BookCard, type LibraryBookCardData } from "./components/book-card";
 import { BookCover } from "./components/book-cover";
 import { LibraryShell } from "./components/library-shell";
 
+interface PhysicalCopyHolding {
+    id: number;
+    accession_number: string;
+    call_number: string | null;
+    shelf_location: string | null;
+    material_type: string;
+    status: string;
+    condition: string;
+}
+
+interface PhysicalAvailability {
+    has_physical_copies: boolean;
+    total_copies: number;
+    available_copies: number;
+    checked_out_copies: number;
+    material_type: string;
+    material_type_label: string;
+    is_circulating: boolean;
+    shelf_location: string | null;
+    next_due_date: string | null;
+    copies: PhysicalCopyHolding[];
+}
+
+interface BookCitations {
+    apa: string;
+    mla: string;
+    chicago: string;
+    bibtex: string;
+}
+
 interface BookDetail {
     id: number;
+    format?: string;
+    material_type?: string;
     title: string;
     isbn: string | null;
     call_number: string | null;
     accession_number: string | null;
     author: string | null;
+    authors?: string[];
     author_biography: string | null;
     category: string | null;
     category_color: string | null;
@@ -58,6 +95,8 @@ interface BookDetail {
     rights_holder: string | null;
     license_url: string | null;
     rights_expires_at: string | null;
+    physical_availability?: PhysicalAvailability;
+    citations?: BookCitations;
 }
 
 interface AccessProps {
@@ -118,6 +157,20 @@ export default function DigitalLibraryShow({ auth, book, state, related, takedow
     const [gateReason, setGateReason] = useState<AccountGateReason>("download");
     const [gateTarget, setGateTarget] = useState<{ title: string; signInUrl: string; fileSizeLabel?: string | null } | null>(null);
     const [dismissedReadyBanner, setDismissedReadyBanner] = useState(false);
+    const [citationStyle, setCitationStyle] = useState<keyof BookCitations>("apa");
+    const [copiedCitation, setCopiedCitation] = useState(false);
+
+    const copyCitation = async () => {
+        const text = book.citations?.[citationStyle];
+        if (!text) return;
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopiedCitation(true);
+            window.setTimeout(() => setCopiedCitation(false), 1800);
+        } catch {
+            // Clipboard unavailable in insecure context
+        }
+    };
 
     const fileSizeLabel = formatFileSize(book.file_size_bytes);
     const progress = state.last_page && state.total_pages ? Math.min(100, Math.round((state.last_page / state.total_pages) * 100)) : null;
@@ -447,6 +500,130 @@ export default function DigitalLibraryShow({ auth, book, state, related, takedow
                                 </div>
                             </FramePanel>
                         </Frame>
+
+                        {book.physical_availability?.has_physical_copies && (
+                            <Frame variant="default" spacing="sm" className="border-border/80 bg-card/70 shadow-xs">
+                                <FramePanel className="space-y-4 p-5">
+                                    <div className="flex flex-wrap items-center justify-between gap-3">
+                                        <div className="flex items-center gap-2.5">
+                                            <IconTile variant="soft" size="sm" className="text-emerald-600 dark:text-emerald-400">
+                                                <MapPin />
+                                            </IconTile>
+                                            <div>
+                                                <h2 className="text-foreground font-serif text-lg font-semibold">Physical Shelf Availability</h2>
+                                                <p className="text-muted-foreground text-xs">
+                                                    Live circulation status across campus library holdings.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <Badge
+                                            variant={
+                                                !book.physical_availability.is_circulating
+                                                    ? "warning-light"
+                                                    : book.physical_availability.available_copies > 0
+                                                      ? "success-light"
+                                                      : "destructive-light"
+                                            }
+                                            radius="full"
+                                            size="sm"
+                                            className="tabular-nums"
+                                        >
+                                            {!book.physical_availability.is_circulating
+                                                ? `${book.physical_availability.material_type_label} · In-Library Only`
+                                                : book.physical_availability.available_copies > 0
+                                                  ? `${book.physical_availability.available_copies} of ${book.physical_availability.total_copies} copies available`
+                                                  : `0 of ${book.physical_availability.total_copies} available`}
+                                        </Badge>
+                                    </div>
+
+                                    {book.physical_availability.available_copies === 0 && book.physical_availability.next_due_date && (
+                                        <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                                            <Clock className="size-4 shrink-0" />
+                                            <span>
+                                                Earliest expected return:{" "}
+                                                <strong>{new Date(book.physical_availability.next_due_date).toLocaleDateString()}</strong>
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {book.physical_availability.copies.length > 0 && (
+                                        <div className="border-border/70 divide-y overflow-hidden rounded-xl border text-xs">
+                                            {book.physical_availability.copies.map((copy) => (
+                                                <div key={copy.id} className="bg-background/60 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className="font-mono font-semibold">{copy.accession_number}</span>
+                                                        {copy.call_number && (
+                                                            <span className="text-muted-foreground font-mono">{copy.call_number}</span>
+                                                        )}
+                                                        {copy.shelf_location && (
+                                                            <span className="text-muted-foreground">· {copy.shelf_location}</span>
+                                                        )}
+                                                    </div>
+                                                    <Badge
+                                                        variant={
+                                                            copy.status === "available"
+                                                                ? "success-light"
+                                                                : copy.status === "reserved"
+                                                                  ? "warning-light"
+                                                                  : "outline"
+                                                        }
+                                                        size="xs"
+                                                        radius="full"
+                                                        className="capitalize"
+                                                    >
+                                                        {copy.status.replace("_", " ")}
+                                                    </Badge>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </FramePanel>
+                            </Frame>
+                        )}
+
+                        {book.citations && (
+                            <Frame variant="default" spacing="sm" className="border-border/80 bg-card/70 shadow-xs">
+                                <FramePanel className="space-y-3 p-5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2.5">
+                                            <IconTile variant="soft" size="sm" className="text-indigo-600 dark:text-indigo-400">
+                                                <Quote />
+                                            </IconTile>
+                                            <div>
+                                                <h2 className="text-foreground font-serif text-lg font-semibold">Cite This Book</h2>
+                                                <p className="text-muted-foreground text-xs">Copy formatted academic references in one click.</p>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-1 rounded-lg border p-0.5 text-xs">
+                                            {(["apa", "mla", "chicago", "bibtex"] as const).map((style) => (
+                                                <button
+                                                    key={style}
+                                                    type="button"
+                                                    onClick={() => setCitationStyle(style)}
+                                                    className={cn(
+                                                        "rounded-md px-2.5 py-1 font-medium uppercase transition-colors",
+                                                        citationStyle === style
+                                                            ? "bg-primary text-primary-foreground"
+                                                            : "text-muted-foreground hover:text-foreground",
+                                                    )}
+                                                >
+                                                    {style}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <pre className="bg-muted/40 text-foreground overflow-x-auto rounded-xl border p-3.5 text-xs leading-relaxed whitespace-pre-wrap font-mono">
+                                        {book.citations[citationStyle]}
+                                    </pre>
+                                    <div className="flex justify-end">
+                                        <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => void copyCitation()}>
+                                            {copiedCitation ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+                                            {copiedCitation ? "Copied!" : `Copy ${citationStyle.toUpperCase()}`}
+                                        </Button>
+                                    </div>
+                                </FramePanel>
+                            </Frame>
+                        )}
 
                         {book.author_biography && (
                             <Frame variant="default" spacing="sm" className="border-border/80 bg-card/70 shadow-xs">

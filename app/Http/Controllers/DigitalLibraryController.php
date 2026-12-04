@@ -80,7 +80,9 @@ final class DigitalLibraryController extends Controller
 
         $book->load([
             'author:id,name,biography',
+            'authors:id,name',
             'category:id,name,color,description',
+            'copies' => fn ($query) => $query->orderBy('accession_number'),
             'digitalEdition' => fn ($query) => $query
                 ->catalogVisibleFor($authenticatedUser)
                 ->select([

@@ -9,14 +9,21 @@ import { BookCover } from "./book-cover";
 
 export interface LibraryBookCardData {
     id: number;
+    format?: string;
+    material_type?: string;
     title: string;
     author: string | null;
+    authors?: string[];
     category: string | null;
     category_color: string | null;
     publication_year: number | null;
     description: string;
     cover_image_url: string | null;
     available_online: boolean;
+    has_physical_copies?: boolean;
+    total_copies?: number;
+    available_copies?: number;
+    location?: string | null;
     visibility?: "public" | "authenticated" | "members_only" | null;
     requires_account_to_read?: boolean;
     downloads_allowed?: boolean;
@@ -126,6 +133,29 @@ export function BookCard({ book, priority = false, isAuthenticated = true, onReq
                     <p className="text-muted-foreground hidden line-clamp-2 text-xs leading-relaxed text-pretty sm:block">
                         {book.description || "No description available in catalogue records."}
                     </p>
+                    {book.has_physical_copies && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                            <span
+                                className={cn(
+                                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium tabular-nums",
+                                    book.material_type === "reference"
+                                        ? "bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                                        : (book.available_copies ?? 0) > 0
+                                          ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                                          : "bg-rose-500/12 text-rose-700 dark:text-rose-300",
+                                )}
+                            >
+                                {book.material_type === "reference"
+                                    ? "In-Library Reference"
+                                    : (book.available_copies ?? 0) > 0
+                                      ? `${book.available_copies} of ${book.total_copies ?? 0} on shelf`
+                                      : "All copies checked out"}
+                            </span>
+                            {book.location && (
+                                <span className="text-muted-foreground truncate text-[10px]">· {book.location}</span>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 <div className="mt-auto flex items-center gap-1.5 pt-1 sm:gap-2 sm:pt-2">
