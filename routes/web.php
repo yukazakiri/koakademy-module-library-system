@@ -8,6 +8,7 @@ use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryAuthorController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBookController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBookCopyController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBorrowRecordController;
+use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCatalogToolsController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCategoryController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCirculationController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCirculationPolicyController;
@@ -106,6 +107,9 @@ Route::middleware(['auth', 'administrators.only'])
         Route::get('/library/books', [AdministratorLibraryBookController::class, 'index'])->name('library.books.index');
         Route::get('/library/books/field-values', [AdministratorLibraryBookController::class, 'fieldValues'])
             ->name('library.books.field-values');
+        Route::get('/library/books/lookup-isbn', [AdministratorLibraryCatalogToolsController::class, 'lookupIsbn'])
+            ->middleware('throttle:30,1')
+            ->name('library.books.lookup-isbn');
         Route::post('/library/books/inspect-pdf', [AdministratorLibraryBookController::class, 'inspectPdf'])
             ->middleware('throttle:30,1')
             ->name('library.books.inspect-pdf');
@@ -177,6 +181,15 @@ Route::middleware(['auth', 'administrators.only'])
         Route::post('/library/policies', [AdministratorLibraryCirculationPolicyController::class, 'store'])->name('library.policies.store');
         Route::put('/library/policies/{policy}', [AdministratorLibraryCirculationPolicyController::class, 'update'])->name('library.policies.update');
         Route::delete('/library/policies/{policy}', [AdministratorLibraryCirculationPolicyController::class, 'destroy'])->name('library.policies.destroy');
+
+        Route::get('/library/tools', [AdministratorLibraryCatalogToolsController::class, 'index'])->name('library.tools.index');
+        Route::get('/library/tools/export-csv', [AdministratorLibraryCatalogToolsController::class, 'exportCsv'])->name('library.tools.export-csv');
+        Route::get('/library/tools/export-marc21', [AdministratorLibraryCatalogToolsController::class, 'exportMarc21'])->name('library.tools.export-marc21');
+        Route::post('/library/tools/import-csv', [AdministratorLibraryCatalogToolsController::class, 'importCsv'])->name('library.tools.import-csv');
+        Route::get('/library/tools/labels', [AdministratorLibraryCatalogToolsController::class, 'labels'])->name('library.tools.labels');
+        Route::post('/library/tools/stocktaking/start', [AdministratorLibraryCatalogToolsController::class, 'startStocktaking'])->name('library.tools.stocktaking.start');
+        Route::post('/library/tools/stocktaking/{session}/scan', [AdministratorLibraryCatalogToolsController::class, 'scanStocktaking'])->name('library.tools.stocktaking.scan');
+        Route::post('/library/tools/stocktaking/{session}/complete', [AdministratorLibraryCatalogToolsController::class, 'completeStocktaking'])->name('library.tools.stocktaking.complete');
 
         Route::post('/library/fines/{fine}/pay', [AdministratorLibraryFineController::class, 'pay'])->name('library.fines.pay');
         Route::post('/library/fines/{fine}/waive', [AdministratorLibraryFineController::class, 'waive'])->name('library.fines.waive');
