@@ -121,19 +121,30 @@ final class AdministratorLibraryBorrowRecordController extends Controller
         Gate::authorize('create', BorrowRecord::class);
 
         $validated = $this->normalizeBorrowRecordData($request->validated());
-        $book = Book::findOrFail($validated['book_id']);
 
-        if (! $this->stockService->canBorrow($book, $validated['status'])) {
+        $created = DB::transaction(function () use ($validated): bool {
+            $book = Book::query()
+                ->whereKey($validated['book_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $this->stockService->canBorrow($book, $validated['status'])) {
+                return false;
+            }
+
+            $record = BorrowRecord::create($validated);
+            $record->setRelation('book', $book);
+            $this->stockService->recordCreated($record);
+
+            return true;
+        });
+
+        if (! $created) {
             return back()->with('flash', [
                 'type' => 'error',
                 'message' => 'This book has no available copies left.',
             ]);
         }
-
-        DB::transaction(function () use ($validated): void {
-            $record = BorrowRecord::create($validated);
-            $this->stockService->recordCreated($record);
-        });
 
         return redirect()
             ->route('administrators.library.borrow-records.index')
@@ -169,24 +180,54 @@ final class AdministratorLibraryBorrowRecordController extends Controller
         Gate::authorize('update', $borrowRecord);
 
         $validated = $this->normalizeBorrowRecordData($request->validated());
-        $originalBookId = (int) $borrowRecord->book_id;
-        $originalStatus = (string) $borrowRecord->status;
 
-        $newBook = $borrowRecord->book_id === $validated['book_id']
-            ? $borrowRecord->book
-            : Book::findOrFail($validated['book_id']);
+        $updated = DB::transaction(function () use ($borrowRecord, $validated): bool {
+            $lockedRecord = BorrowRecord::query()
+                ->whereKey($borrowRecord->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if (! $newBook || ! $this->stockService->canUpdateBorrow($borrowRecord, $newBook, $validated['status'])) {
+            $originalBookId = (int) $lockedRecord->book_id;
+            $originalStatus = (string) $lockedRecord->status;
+            $targetBookId = (int) $validated['book_id'];
+
+            $bookIds = array_values(array_unique([$originalBookId, $targetBookId]));
+            sort($bookIds);
+
+            $lockedBooks = Book::query()
+                ->whereIn('id', $bookIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $newBook = $lockedBooks->get($targetBookId);
+
+            if (! $newBook instanceof Book) {
+                return false;
+            }
+
+            if ($originalBook = $lockedBooks->get($originalBookId)) {
+                $lockedRecord->setRelation('book', $originalBook);
+            }
+
+            if (! $this->stockService->canUpdateBorrow($lockedRecord, $newBook, $validated['status'])) {
+                return false;
+            }
+
+            $lockedRecord->update($validated);
+            $lockedRecord->setRelation('book', $newBook);
+            $this->stockService->recordUpdated($lockedRecord, $originalBookId, $originalStatus);
+
+            return true;
+        });
+
+        if (! $updated) {
             return back()->with('flash', [
                 'type' => 'error',
                 'message' => 'This book has no available copies left.',
             ]);
         }
-
-        DB::transaction(function () use ($borrowRecord, $validated, $originalBookId, $originalStatus): void {
-            $borrowRecord->update($validated);
-            $this->stockService->recordUpdated($borrowRecord, $originalBookId, $originalStatus);
-        });
 
         return redirect()
             ->route('administrators.library.borrow-records.index')
@@ -201,8 +242,22 @@ final class AdministratorLibraryBorrowRecordController extends Controller
         Gate::authorize('delete', $borrowRecord);
 
         DB::transaction(function () use ($borrowRecord): void {
-            $borrowRecord->delete();
-            $this->stockService->recordDeleted($borrowRecord);
+            $lockedRecord = BorrowRecord::query()
+                ->whereKey($borrowRecord->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $book = Book::query()
+                ->whereKey($lockedRecord->book_id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($book instanceof Book) {
+                $lockedRecord->setRelation('book', $book);
+            }
+
+            $lockedRecord->delete();
+            $this->stockService->recordDeleted($lockedRecord);
         });
 
         return redirect()

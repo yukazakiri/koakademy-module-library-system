@@ -88,7 +88,7 @@ final class DigitalCatalogService
             )
             ->when(
                 $availability === 'catalog',
-                fn (Builder $query) => $query->whereDoesntHave('digitalEdition', fn (Builder $query) => $query->catalogVisibleFor($user))
+                fn (Builder $query) => $query->where('format', '!=', BookFormat::Ebook->value)
             )
             ->when(
                 $user instanceof User && $collection === 'favorites',
@@ -130,16 +130,20 @@ final class DigitalCatalogService
     }
 
     /**
-     * @return array{catalog_books: int, available_online: int, favorites: int}
+     * @return array{catalog_books: int, available_online: int, physical_books: int, favorites: int}
      */
     public function catalogStats(?User $user): array
     {
         $catalogBooksQuery = Book::query();
         $this->applyGuestBookVisibility($catalogBooksQuery, $user);
 
+        $physicalBooksQuery = Book::query()->where('format', '!=', BookFormat::Ebook->value);
+        $this->applyGuestBookVisibility($physicalBooksQuery, $user);
+
         return [
             'catalog_books' => $catalogBooksQuery->count(),
             'available_online' => DigitalEdition::query()->catalogVisibleFor($user)->whereHas('book')->count(),
+            'physical_books' => $physicalBooksQuery->count(),
             'favorites' => $user instanceof User
                 ? UserBookState::query()
                     ->where('user_id', $user->id)

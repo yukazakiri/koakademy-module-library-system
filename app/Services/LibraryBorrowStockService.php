@@ -29,6 +29,10 @@ final class LibraryBorrowStockService
     {
         $impact = $this->borrowImpact($status);
 
+        if ($impact < 0 && ! $book->hasPhysicalInventory()) {
+            return false;
+        }
+
         return ! ($impact < 0 && $book->available_copies <= 0);
     }
 
@@ -37,6 +41,10 @@ final class LibraryBorrowStockService
         $originalBook = $record->book ?? Book::find($record->book_id);
         $originalImpact = $this->borrowImpact($record->status);
         $newImpact = $this->borrowImpact($newStatus);
+
+        if ($newImpact < 0 && ! $newBook->hasPhysicalInventory()) {
+            return false;
+        }
 
         $availableCopies = $newBook->available_copies;
 

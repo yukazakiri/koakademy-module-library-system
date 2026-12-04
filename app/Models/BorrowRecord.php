@@ -51,13 +51,13 @@ final class BorrowRecord extends Model
         return $this->status === 'borrowed' && $this->due_date < now();
     }
 
-    public function getDaysOverdueAttribute(): float
+    public function getDaysOverdueAttribute(): int
     {
         if (! $this->isOverdue()) {
             return 0;
         }
 
-        return now()->diffInDays($this->due_date);
+        return max(0, (int) floor($this->due_date->diffInDays(now())));
     }
 
     public function getStatusBadgeColorAttribute(): string

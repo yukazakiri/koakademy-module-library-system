@@ -26,7 +26,10 @@ final class AdministratorLibraryAuthorController extends Controller
             ->withCount('books')
             ->when(is_string($search) && mb_trim($search) !== '', function ($query) use ($search): void {
                 $term = mb_trim($search);
-                $query->whereLike('name', "%{$term}%");
+                $query->where(function ($nested) use ($term): void {
+                    $nested->whereLike('name', "%{$term}%")
+                        ->orWhereLike('nationality', "%{$term}%");
+                });
             })
             ->orderBy('name')
             ->limit(50)

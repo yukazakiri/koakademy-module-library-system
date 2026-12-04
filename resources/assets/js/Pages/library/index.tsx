@@ -84,6 +84,7 @@ interface Props {
     stats: {
         catalog_books: number;
         available_online: number;
+        physical_books?: number;
         favorites: number;
     };
     access?: AccessProps;
@@ -237,7 +238,7 @@ export default function DigitalLibraryIndex({ auth, books, filters, options, sta
         {
             id: "catalog_only",
             label: "Physical Copies",
-            count: Math.max(0, stats.catalog_books - stats.available_online),
+            count: stats.physical_books ?? Math.max(0, stats.catalog_books - stats.available_online),
             icon: BookMarked,
             isActive: filters.availability === "catalog" && filters.collection === "all",
             apply: () => visitWith({ collection: "all", availability: "catalog" }),

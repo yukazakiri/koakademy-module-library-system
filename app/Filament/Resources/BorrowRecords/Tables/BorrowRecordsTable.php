@@ -13,7 +13,6 @@ use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
-use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -42,13 +41,18 @@ final class BorrowRecordsTable
                     ->label('Borrower')
                     ->searchable()
                     ->sortable(),
-                BadgeColumn::make('status')
-                    ->colors([
-                        'warning' => fn ($state, $record) => $state === 'borrowed' && ! $record->isOverdue(),
-                        'danger' => fn ($state, $record) => $state === 'borrowed' && $record->isOverdue(),
-                        'success' => 'returned',
-                        'danger' => 'lost',
-                    ]),
+                TextColumn::make('status')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state, BorrowRecord $record): string => $state === 'borrowed' && $record->isOverdue()
+                        ? 'Overdue'
+                        : ucfirst($state))
+                    ->color(fn (string $state, BorrowRecord $record): string => match (true) {
+                        $state === 'borrowed' && $record->isOverdue() => 'danger',
+                        $state === 'borrowed' => 'warning',
+                        $state === 'returned' => 'success',
+                        $state === 'lost' => 'danger',
+                        default => 'gray',
+                    }),
                 TextColumn::make('borrowed_at')
                     ->dateTime()
                     ->sortable(),
@@ -61,7 +65,7 @@ final class BorrowRecordsTable
                     ->sortable()
                     ->placeholder('-'),
                 TextColumn::make('fine_amount')
-                    ->money('USD')
+                    ->numeric(decimalPlaces: 2)
                     ->sortable(),
                 TextColumn::make('days_overdue')
                     ->label('Days Overdue')
@@ -93,7 +97,11 @@ final class BorrowRecordsTable
                 RestoreAction::make()
                     ->after(fn (BorrowRecord $record) => app(LibraryBorrowStockService::class)->recordRestored($record)),
                 ForceDeleteAction::make()
-                    ->after(fn (BorrowRecord $record) => app(LibraryBorrowStockService::class)->recordDeleted($record)),
+                    ->before(function (BorrowRecord $record): void {
+                        if (! $record->trashed()) {
+                            app(LibraryBorrowStockService::class)->recordDeleted($record);
+                        }
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -105,10 +113,12 @@ final class BorrowRecordsTable
                             }
                         }),
                     ForceDeleteBulkAction::make()
-                        ->after(function (Collection $records): void {
+                        ->before(function (Collection $records): void {
                             $service = app(LibraryBorrowStockService::class);
                             foreach ($records as $record) {
-                                $service->recordDeleted($record);
+                                if (! $record->trashed()) {
+                                    $service->recordDeleted($record);
+                                }
                             }
                         }),
                     RestoreBulkAction::make()

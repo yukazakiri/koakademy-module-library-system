@@ -212,8 +212,16 @@ export default function LibraryBorrowRecordsIndex({ user, records, stats, filter
                                                 {formatDate(record.due_date)}
                                             </TableCell>
                                             <TableCell>
-                                                <Badge className={statusStyles[record.status] ?? "bg-muted text-muted-foreground"}>
-                                                    {record.status}
+                                                <Badge
+                                                    className={
+                                                        record.is_overdue
+                                                            ? "bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                                                            : (statusStyles[record.status] ?? "bg-muted text-muted-foreground")
+                                                    }
+                                                >
+                                                    {record.is_overdue
+                                                        ? `overdue${record.days_overdue > 0 ? ` (${record.days_overdue}d)` : ""}`
+                                                        : record.status}
                                                 </Badge>
                                             </TableCell>
                                             <TableCell className="text-muted-foreground text-sm">{Number(record.fine_amount).toFixed(2)}</TableCell>

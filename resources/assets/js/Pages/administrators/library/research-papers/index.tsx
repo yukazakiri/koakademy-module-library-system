@@ -207,6 +207,18 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
                                     ))}
                                 </SelectContent>
                             </Select>
+                            <Select value={filters.visibility ?? "all"} onValueChange={(v) => handleFilterChange("visibility", v)}>
+                                <SelectTrigger className="bg-background/50 w-[140px]">
+                                    <SelectValue placeholder="Visibility" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {options.visibility.map((v) => (
+                                        <SelectItem key={v.value} value={v.value}>
+                                            {v.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                         <Button asChild className="gap-2 bg-indigo-600 hover:bg-indigo-700">
                             <Link href={route("administrators.library.research-papers.create")}>
