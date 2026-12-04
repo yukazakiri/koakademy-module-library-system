@@ -2,8 +2,8 @@
     "name": "LibrarySystem",
     "alias": "library-system",
     "composer_package": "koakademy/library-system",
-    "version": "1.5.0",
-    "description": "Library catalogue, borrowing, research papers, and rights-cleared digital editions.",
+    "version": "1.6.0",
+    "description": "Integrated Library System with copy-level inventory, QR/barcode circulation desk, configurable policies and fines, holds and FIFO waitlists, patron My Library portal, research repository, upgraded PDF.js reader with study notes, course reading lists, cataloging tools, and Sanctum Mobile API.",
     "author": "KoAkademy contributors",
     "license": "AGPL-3.0-or-later",
     "requires": {
