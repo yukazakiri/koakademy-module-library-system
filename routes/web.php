@@ -9,6 +9,7 @@ use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBookController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBookCopyController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBorrowRecordController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCategoryController;
+use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCirculationController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCirculationPolicyController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryFineController;
@@ -106,11 +107,21 @@ Route::middleware(['auth', 'administrators.only'])
         Route::put('/library/categories/{category}', [AdministratorLibraryCategoryController::class, 'update'])->name('library.categories.update');
         Route::delete('/library/categories/{category}', [AdministratorLibraryCategoryController::class, 'destroy'])->name('library.categories.destroy');
 
+        Route::get('/library/circulation', [AdministratorLibraryCirculationController::class, 'index'])->name('library.circulation.index');
+        Route::get('/library/circulation/lookup-patron', [AdministratorLibraryCirculationController::class, 'lookupPatron'])->name('library.circulation.lookup-patron');
+        Route::get('/library/circulation/lookup-item', [AdministratorLibraryCirculationController::class, 'lookupItem'])->name('library.circulation.lookup-item');
+        Route::post('/library/circulation/checkout', [AdministratorLibraryCirculationController::class, 'checkout'])->name('library.circulation.checkout');
+        Route::post('/library/circulation/patrons/{patron}/place-hold', [AdministratorLibraryCirculationController::class, 'placeHold'])->name('library.circulation.patrons.place-hold');
+        Route::post('/library/circulation/patrons/{patron}/release-holds', [AdministratorLibraryCirculationController::class, 'releaseHolds'])->name('library.circulation.patrons.release-holds');
+
         Route::get('/library/borrow-records', [AdministratorLibraryBorrowRecordController::class, 'index'])->name('library.borrow-records.index');
         Route::get('/library/borrow-records/search-users', [AdministratorLibraryBorrowRecordController::class, 'searchUsers'])->name('library.borrow-records.search-users');
         Route::get('/library/borrow-records/search-books', [AdministratorLibraryBorrowRecordController::class, 'searchBooks'])->name('library.borrow-records.search-books');
         Route::get('/library/borrow-records/create', [AdministratorLibraryBorrowRecordController::class, 'create'])->name('library.borrow-records.create');
         Route::post('/library/borrow-records', [AdministratorLibraryBorrowRecordController::class, 'store'])->name('library.borrow-records.store');
+        Route::post('/library/borrow-records/{borrowRecord}/checkin', [AdministratorLibraryCirculationController::class, 'checkin'])->name('library.borrow-records.checkin');
+        Route::post('/library/borrow-records/{borrowRecord}/renew', [AdministratorLibraryCirculationController::class, 'renew'])->name('library.borrow-records.renew');
+        Route::post('/library/borrow-records/{borrowRecord}/mark-lost', [AdministratorLibraryCirculationController::class, 'markLost'])->name('library.borrow-records.mark-lost');
         Route::get('/library/borrow-records/{borrowRecord}/edit', [AdministratorLibraryBorrowRecordController::class, 'edit'])->name('library.borrow-records.edit');
         Route::put('/library/borrow-records/{borrowRecord}', [AdministratorLibraryBorrowRecordController::class, 'update'])->name('library.borrow-records.update');
         Route::delete('/library/borrow-records/{borrowRecord}', [AdministratorLibraryBorrowRecordController::class, 'destroy'])->name('library.borrow-records.destroy');
