@@ -109,6 +109,11 @@ final class Book extends Model
         return $this->hasMany(LibraryBookmark::class);
     }
 
+    public function studyNotes(): HasMany
+    {
+        return $this->hasMany(LibraryStudyNote::class);
+    }
+
     public function resolvedFormat(): BookFormat
     {
         return $this->format instanceof BookFormat ? $this->format : BookFormat::Physical;

@@ -154,6 +154,7 @@ final class DigitalEdition extends Model
             'size_bytes' => 'integer',
             'rights_scan' => 'array',
             'rights_expires_at' => 'datetime',
+            'expiry_notified_at' => 'datetime',
             'uploaded_at' => 'datetime',
             'published_at' => 'datetime',
             'rights_confirmed_at' => 'datetime',

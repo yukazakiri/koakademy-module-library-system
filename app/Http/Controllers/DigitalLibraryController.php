@@ -166,6 +166,7 @@ final class DigitalLibraryController extends Controller
 
         $state = null;
         $bookmarks = collect();
+        $studyNotes = collect();
 
         if ($authenticatedUser instanceof User) {
             $state = UserBookState::query()->firstOrCreate([
@@ -178,6 +179,22 @@ final class DigitalLibraryController extends Controller
                 ->where('user_id', $authenticatedUser->id)
                 ->orderBy('page')
                 ->get(['id', 'page', 'label']);
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('library_study_notes')) {
+                $studyNotes = $book->studyNotes()
+                    ->where('user_id', $authenticatedUser->id)
+                    ->orderBy('page')
+                    ->orderByDesc('updated_at')
+                    ->get(['id', 'page', 'selected_text', 'note', 'color', 'updated_at'])
+                    ->map(fn ($note): array => [
+                        'id' => $note->id,
+                        'page' => $note->page,
+                        'selected_text' => $note->selected_text,
+                        'note' => $note->note,
+                        'color' => $note->color,
+                        'updated_at' => $note->updated_at?->toIso8601String(),
+                    ]);
+            }
         }
 
         $canDownload = $authenticatedUser instanceof User && $edition->downloads_allowed;
@@ -200,6 +217,7 @@ final class DigitalLibraryController extends Controller
                 'last_page' => $state?->last_page ?? 1,
                 'total_pages' => $state?->total_pages ?? $book->pages,
                 'bookmarks' => $bookmarks,
+                'notes' => $studyNotes,
                 'sync_enabled' => $authenticatedUser instanceof User,
                 'is_guest' => ! $authenticatedUser instanceof User,
                 'can_download' => $canDownload,

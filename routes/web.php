@@ -67,6 +67,15 @@ Route::middleware(['auth', EnsureLibraryModuleEnabled::class])
         Route::delete('/books/{book}/bookmarks/{bookmark}', [DigitalLibraryStateController::class, 'removeBookmark'])
             ->middleware('throttle:60,1')
             ->name('books.bookmarks.destroy');
+        Route::post('/books/{book}/notes', [DigitalLibraryStateController::class, 'storeNote'])
+            ->middleware('throttle:60,1')
+            ->name('books.notes.store');
+        Route::put('/books/{book}/notes/{note}', [DigitalLibraryStateController::class, 'updateNote'])
+            ->middleware('throttle:60,1')
+            ->name('books.notes.update');
+        Route::delete('/books/{book}/notes/{note}', [DigitalLibraryStateController::class, 'removeNote'])
+            ->middleware('throttle:60,1')
+            ->name('books.notes.destroy');
 
         Route::get('/my-library', [PatronMyLibraryController::class, 'index'])
             ->name('my-library.index');

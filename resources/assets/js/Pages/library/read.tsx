@@ -40,7 +40,13 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 import { AccountGateDialog, type AccountGateReason } from "./components/account-gate-dialog";
 import { PdfPageCanvas, type ReaderFitMode, type ReaderSurfaceTheme } from "./components/reader/pdf-page-canvas";
-import { ReaderSidebarPanel } from "./components/reader/reader-sidebar-panel";
+import {
+    ReaderSidebarPanel,
+    type ReaderOutlineEntry,
+    type ReaderSearchHit,
+    type ReaderSidebarTab,
+    type ReaderStudyNote,
+} from "./components/reader/reader-sidebar-panel";
 import { type ReaderBookmark, useGuestReadingState } from "./components/reader/use-guest-reading-state";
 
 interface Props {
@@ -58,6 +64,7 @@ interface Props {
         last_page: number;
         total_pages: number | null;
         bookmarks: ReaderBookmark[];
+        notes?: ReaderStudyNote[];
         sync_enabled: boolean;
         is_guest: boolean;
         can_download: boolean;
@@ -70,7 +77,7 @@ interface Props {
     };
 }
 
-type ViewMode = "single" | "scroll";
+type ViewMode = "single" | "spread" | "scroll";
 
 const SURFACE_STYLES: Record<ReaderSurfaceTheme, { canvasBg: string; label: string }> = {
     paper: {
@@ -108,15 +115,21 @@ export default function DigitalLibraryReader({ book, reader }: Props) {
 
     const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(true);
     const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
-    const [sidebarTab, setSidebarTab] = useState<"pages" | "bookmarks" | "search">("pages");
+    const [sidebarTab, setSidebarTab] = useState<ReaderSidebarTab>("pages");
     const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
     const [authBookmarks, setAuthBookmarks] = useState<ReaderBookmark[]>(reader.bookmarks);
     const bookmarks = isGuest ? guestBookmarks : authBookmarks;
 
+    const [studyNotes, setStudyNotes] = useState<ReaderStudyNote[]>(reader.notes ?? []);
+    const [draftNoteQuote, setDraftNoteQuote] = useState<string | null>(null);
+    const [outline, setOutline] = useState<ReaderOutlineEntry[]>([]);
+
     const [searchQuery, setSearchQuery] = useState<string>("");
     const [searching, setSearching] = useState<boolean>(false);
-    const [searchResults, setSearchResults] = useState<number[]>([]);
+    const [searchScannedPages, setSearchScannedPages] = useState<number>(0);
+    const [searchResults, setSearchResults] = useState<ReaderSearchHit[]>([]);
+    const searchAbortRef = useRef<boolean>(false);
 
     const [guestNoticeDismissed, setGuestNoticeDismissed] = useState<boolean>(false);
     const [readyBannerDismissed, setReadyBannerDismissed] = useState<boolean>(false);
@@ -217,6 +230,40 @@ export default function DigitalLibraryReader({ book, reader }: Props) {
                 setPageCount(loadedPdf.numPages);
                 setCurrentPage((page) => Math.min(Math.max(1, page), loadedPdf.numPages));
                 setLoading(false);
+
+                // Extract PDF outline / Table of Contents asynchronously
+                void (async () => {
+                    try {
+                        const rawOutline = await loadedPdf.getOutline();
+                        if (!rawOutline || cancelled) return;
+                        const entries: ReaderOutlineEntry[] = [];
+                        const walk = async (items: typeof rawOutline, depth: number) => {
+                            for (const item of items) {
+                                let resolvedPage: number | null = null;
+                                try {
+                                    const dest =
+                                        typeof item.dest === "string"
+                                            ? await loadedPdf.getDestination(item.dest)
+                                            : item.dest;
+                                    if (Array.isArray(dest) && dest[0]) {
+                                        const index = await loadedPdf.getPageIndex(dest[0]);
+                                        resolvedPage = index + 1;
+                                    }
+                                } catch {
+                                    resolvedPage = null;
+                                }
+                                entries.push({ title: item.title || "Untitled Section", pageNumber: resolvedPage, depth });
+                                if (item.items && item.items.length > 0 && depth < 4) {
+                                    await walk(item.items, depth + 1);
+                                }
+                            }
+                        };
+                        await walk(rawOutline, 0);
+                        if (!cancelled) setOutline(entries);
+                    } catch {
+                        // Ignore malformed PDF outline
+                    }
+                })();
             } catch {
                 if (!cancelled) {
                     setError(
@@ -337,30 +384,105 @@ export default function DigitalLibraryReader({ book, reader }: Props) {
         [book.id, isGuest, removeGuestBookmark],
     );
 
+    const handleAddNote = useCallback(
+        async (payload: { page: number; note: string; selected_text?: string | null; color: ReaderStudyNote["color"] }) => {
+            if (isGuest) {
+                setGateReason("bookmark");
+                setGateDialogOpen(true);
+                return;
+            }
+            const response = await window.axios.post<ReaderStudyNote>(`/library/books/${book.id}/notes`, payload);
+            setStudyNotes((prev) =>
+                [...prev, response.data].sort((a, b) => a.page - b.page || b.id - a.id),
+            );
+        },
+        [book.id, isGuest],
+    );
+
+    const handleDeleteNote = useCallback(
+        async (note: ReaderStudyNote) => {
+            await window.axios.delete(`/library/books/${book.id}/notes/${note.id}`);
+            setStudyNotes((prev) => prev.filter((item) => item.id !== note.id));
+        },
+        [book.id],
+    );
+
+    const handleCreateNoteFromSelection = useCallback((selectedText: string, pageNumber: number) => {
+        setCurrentPage(pageNumber);
+        setDraftNoteQuote(selectedText);
+        setSidebarTab("notes");
+        if (window.innerWidth >= 768) {
+            setDesktopSidebarOpen(true);
+        } else {
+            setMobileSheetOpen(true);
+        }
+    }, []);
+
+    const cancelSearch = useCallback(() => {
+        searchAbortRef.current = true;
+        setSearching(false);
+    }, []);
+
     const searchDocument = useCallback(async () => {
-        const term = searchQuery.trim().toLocaleLowerCase();
+        const rawTerm = searchQuery.trim();
+        const term = rawTerm.toLocaleLowerCase();
         if (!pdfDocument || term === "") {
             setSearchResults([]);
+            setSearchScannedPages(0);
             return;
         }
 
+        searchAbortRef.current = false;
         setSearching(true);
-        const matches: number[] = [];
+        setSearchResults([]);
+        setSearchScannedPages(0);
+
+        const matches: ReaderSearchHit[] = [];
 
         try {
+            const CHUNK_SIZE = 4;
             for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber += 1) {
+                if (searchAbortRef.current) {
+                    break;
+                }
+
                 const page = await pdfDocument.getPage(pageNumber);
                 const content = await page.getTextContent();
-                const pageText = content.items
+                const originalText = content.items
                     .map((item) => ("str" in item ? item.str : ""))
                     .join(" ")
-                    .toLocaleLowerCase();
+                    .replace(/\s+/g, " ")
+                    .trim();
+                const lowerText = originalText.toLocaleLowerCase();
+                const firstIndex = lowerText.indexOf(term);
 
-                if (pageText.includes(term)) {
-                    matches.push(pageNumber);
+                if (firstIndex !== -1) {
+                    let count = 0;
+                    let cursor = 0;
+                    while ((cursor = lowerText.indexOf(term, cursor)) !== -1) {
+                        count += 1;
+                        cursor += term.length;
+                    }
+
+                    const start = Math.max(0, firstIndex - 50);
+                    const end = Math.min(originalText.length, firstIndex + term.length + 70);
+                    const prefix = start > 0 ? "…" : "";
+                    const suffix = end < originalText.length ? "…" : "";
+
+                    matches.push({
+                        page: pageNumber,
+                        snippet: `${prefix}${originalText.slice(start, end)}${suffix}`,
+                        count,
+                    });
+                    setSearchResults([...matches]);
+                }
+
+                setSearchScannedPages(pageNumber);
+
+                if (pageNumber % CHUNK_SIZE === 0) {
+                    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
                 }
             }
-            setSearchResults(matches);
         } finally {
             setSearching(false);
         }
@@ -388,14 +510,14 @@ export default function DigitalLibraryReader({ book, reader }: Props) {
             }
 
             if (event.key === "ArrowLeft" || event.key === "PageUp") {
-                if (viewMode === "single") {
+                if (viewMode === "single" || viewMode === "spread") {
                     event.preventDefault();
-                    goToPage(currentPage - 1);
+                    goToPage(currentPage - (viewMode === "spread" ? 2 : 1));
                 }
             } else if (event.key === "ArrowRight" || event.key === "PageDown") {
-                if (viewMode === "single") {
+                if (viewMode === "single" || viewMode === "spread") {
                     event.preventDefault();
-                    goToPage(currentPage + 1);
+                    goToPage(currentPage + (viewMode === "spread" ? 2 : 1));
                 }
             } else if (event.key === "+" || event.key === "=") {
                 event.preventDefault();
@@ -471,13 +593,21 @@ export default function DigitalLibraryReader({ book, reader }: Props) {
             currentPage={currentPage}
             activeTab={sidebarTab}
             onTabChange={setSidebarTab}
+            outline={outline}
             bookmarks={bookmarks}
+            notes={studyNotes}
+            draftNoteQuote={draftNoteQuote}
+            onClearDraftNoteQuote={() => setDraftNoteQuote(null)}
+            onAddNote={handleAddNote}
+            onDeleteNote={handleDeleteNote}
             isGuest={isGuest}
             searchQuery={searchQuery}
             onSearchQueryChange={setSearchQuery}
             searching={searching}
+            searchScannedPages={searchScannedPages}
             searchResults={searchResults}
             onSearchSubmit={() => void searchDocument()}
+            onCancelSearch={cancelSearch}
             onSelectPage={(pageNumber) => goToPage(pageNumber, true)}
             onRemoveBookmark={(bookmark) => void handleRemoveBookmark(bookmark)}
             onPromptSync={
@@ -614,6 +744,18 @@ export default function DigitalLibraryReader({ book, reader }: Props) {
                             >
                                 <FileText className="size-3.5" />
                                 <span className="hidden xl:inline">Page</span>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant={viewMode === "spread" ? "secondary" : "ghost"}
+                                size="sm"
+                                className="h-8 gap-1.5 rounded-lg px-2.5 text-xs"
+                                onClick={() => setViewMode("spread")}
+                                aria-pressed={viewMode === "spread"}
+                                title="Two-page spread mode"
+                            >
+                                <BookOpenText className="size-3.5" />
+                                <span className="hidden xl:inline">Spread</span>
                             </Button>
                             <Button
                                 type="button"
@@ -957,6 +1099,8 @@ export default function DigitalLibraryReader({ book, reader }: Props) {
                                     surfaceTheme={surfaceTheme}
                                     containerWidth={effectiveCanvasWidth}
                                     containerHeight={stageMetrics.height}
+                                    highlightQuery={searchQuery}
+                                    onCreateNoteFromSelection={handleCreateNoteFromSelection}
                                 />
 
                                 {/* Desktop Edge Turn Controls */}
@@ -992,6 +1136,67 @@ export default function DigitalLibraryReader({ book, reader }: Props) {
                             </div>
                         )}
 
+                        {!loading && !error && pdfDocument && viewMode === "spread" && (
+                            <div className="relative flex w-full flex-1 flex-col items-center justify-start">
+                                <div className="flex flex-wrap items-start justify-center gap-3">
+                                    <PdfPageCanvas
+                                        document={pdfDocument}
+                                        pageNumber={currentPage}
+                                        zoom={zoom}
+                                        fitMode={fitMode}
+                                        surfaceTheme={surfaceTheme}
+                                        containerWidth={Math.max(280, Math.floor((stageMetrics.width - 24) / 2))}
+                                        containerHeight={stageMetrics.height}
+                                        highlightQuery={searchQuery}
+                                        onCreateNoteFromSelection={handleCreateNoteFromSelection}
+                                    />
+                                    {currentPage + 1 <= pageCount && (
+                                        <PdfPageCanvas
+                                            document={pdfDocument}
+                                            pageNumber={currentPage + 1}
+                                            zoom={zoom}
+                                            fitMode={fitMode}
+                                            surfaceTheme={surfaceTheme}
+                                            containerWidth={Math.max(280, Math.floor((stageMetrics.width - 24) / 2))}
+                                            containerHeight={stageMetrics.height}
+                                            highlightQuery={searchQuery}
+                                            onCreateNoteFromSelection={handleCreateNoteFromSelection}
+                                        />
+                                    )}
+                                </div>
+                                {pageCount > 1 && (
+                                    <div className="mt-4 hidden items-center gap-3 pb-4 md:flex">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="bg-card/90 h-9 gap-1.5 rounded-xl backdrop-blur"
+                                            disabled={currentPage <= 1}
+                                            onClick={() => goToPage(currentPage - 2)}
+                                        >
+                                            <ChevronLeft className="size-4" />
+                                            Prev Spread
+                                        </Button>
+                                        <span className="text-muted-foreground text-xs font-medium tabular-nums">
+                                            Pages {currentPage}
+                                            {currentPage + 1 <= pageCount ? `–${currentPage + 1}` : ""} of {pageCount}
+                                        </span>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="bg-card/90 h-9 gap-1.5 rounded-xl backdrop-blur"
+                                            disabled={currentPage + 1 >= pageCount}
+                                            onClick={() => goToPage(currentPage + 2)}
+                                        >
+                                            Next Spread
+                                            <ChevronRight className="size-4" />
+                                        </Button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         {!loading && !error && pdfDocument && viewMode === "scroll" && (
                             <div className="flex w-full flex-col items-center gap-4 pb-10 sm:gap-6">
                                 {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => (
@@ -1005,7 +1210,9 @@ export default function DigitalLibraryReader({ book, reader }: Props) {
                                         containerWidth={effectiveCanvasWidth}
                                         containerHeight={stageMetrics.height}
                                         lazy
+                                        highlightQuery={searchQuery}
                                         onBecomeVisible={handleVisibleScrollPage}
+                                        onCreateNoteFromSelection={handleCreateNoteFromSelection}
                                     />
                                 ))}
                             </div>
