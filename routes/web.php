@@ -9,7 +9,9 @@ use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBookController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBookCopyController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBorrowRecordController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCategoryController;
+use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCirculationPolicyController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryController;
+use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryFineController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryResearchPaperController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryStateController;
@@ -112,6 +114,14 @@ Route::middleware(['auth', 'administrators.only'])
         Route::get('/library/borrow-records/{borrowRecord}/edit', [AdministratorLibraryBorrowRecordController::class, 'edit'])->name('library.borrow-records.edit');
         Route::put('/library/borrow-records/{borrowRecord}', [AdministratorLibraryBorrowRecordController::class, 'update'])->name('library.borrow-records.update');
         Route::delete('/library/borrow-records/{borrowRecord}', [AdministratorLibraryBorrowRecordController::class, 'destroy'])->name('library.borrow-records.destroy');
+
+        Route::get('/library/policies', [AdministratorLibraryCirculationPolicyController::class, 'index'])->name('library.policies.index');
+        Route::post('/library/policies', [AdministratorLibraryCirculationPolicyController::class, 'store'])->name('library.policies.store');
+        Route::put('/library/policies/{policy}', [AdministratorLibraryCirculationPolicyController::class, 'update'])->name('library.policies.update');
+        Route::delete('/library/policies/{policy}', [AdministratorLibraryCirculationPolicyController::class, 'destroy'])->name('library.policies.destroy');
+
+        Route::post('/library/fines/{fine}/pay', [AdministratorLibraryFineController::class, 'pay'])->name('library.fines.pay');
+        Route::post('/library/fines/{fine}/waive', [AdministratorLibraryFineController::class, 'waive'])->name('library.fines.waive');
 
         Route::get('/library/research-papers', [AdministratorLibraryResearchPaperController::class, 'index'])->name('library.research-papers.index');
         Route::get('/library/research-papers/search-students', [AdministratorLibraryResearchPaperController::class, 'searchStudents'])->name('library.research-papers.search-students');

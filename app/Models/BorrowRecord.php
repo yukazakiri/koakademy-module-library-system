@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\LibrarySystem\Database\Factories\BorrowRecordFactory;
 
@@ -67,6 +68,11 @@ final class BorrowRecord extends Model
     public function returnedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'returned_by');
+    }
+
+    public function fines(): HasMany
+    {
+        return $this->hasMany(LibraryFine::class, 'borrow_record_id');
     }
 
     public function isOverdue(): bool
