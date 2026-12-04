@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\LibrarySystem\Models;
 
+use App\Models\Concerns\BelongsToSchool;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,12 +13,14 @@ use Modules\LibrarySystem\Database\Factories\AuthorFactory;
 
 final class Author extends Model
 {
+    use BelongsToSchool;
     use HasFactory;
     use SoftDeletes;
 
     protected $table = 'library_authors';
 
     protected $fillable = [
+        'school_id',
         'name',
         'biography',
         'birth_date',

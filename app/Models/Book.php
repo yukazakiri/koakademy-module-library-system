@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\LibrarySystem\Models;
 
+use App\Models\Concerns\BelongsToSchool;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,12 +16,14 @@ use Modules\LibrarySystem\Enums\BookFormat;
 
 final class Book extends Model
 {
+    use BelongsToSchool;
     use HasFactory;
     use SoftDeletes;
 
     protected $table = 'library_books';
 
     protected $fillable = [
+        'school_id',
         'title',
         'isbn',
         'call_number',

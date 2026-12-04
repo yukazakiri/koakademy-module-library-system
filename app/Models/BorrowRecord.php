@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\LibrarySystem\Models;
 
+use App\Models\Concerns\BelongsToSchool;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,12 +14,14 @@ use Modules\LibrarySystem\Database\Factories\BorrowRecordFactory;
 
 final class BorrowRecord extends Model
 {
+    use BelongsToSchool;
     use HasFactory;
     use SoftDeletes;
 
     protected $table = 'library_borrow_records';
 
     protected $fillable = [
+        'school_id',
         'book_id',
         'user_id',
         'borrowed_at',

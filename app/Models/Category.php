@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\LibrarySystem\Models;
 
+use App\Models\Concerns\BelongsToSchool;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,12 +13,14 @@ use Modules\LibrarySystem\Database\Factories\CategoryFactory;
 
 final class Category extends Model
 {
+    use BelongsToSchool;
     use HasFactory;
     use SoftDeletes;
 
     protected $table = 'library_categories';
 
     protected $fillable = [
+        'school_id',
         'name',
         'description',
         'color',
