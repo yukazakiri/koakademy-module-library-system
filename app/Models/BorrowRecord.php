@@ -23,19 +23,24 @@ final class BorrowRecord extends Model
     protected $fillable = [
         'school_id',
         'book_id',
+        'book_copy_id',
         'user_id',
         'borrowed_at',
         'due_date',
         'returned_at',
         'status',
+        'renewals_count',
         'fine_amount',
         'notes',
+        'checked_out_by',
+        'returned_by',
     ];
 
     protected $casts = [
         'borrowed_at' => 'datetime',
         'due_date' => 'datetime',
         'returned_at' => 'datetime',
+        'renewals_count' => 'integer',
         'fine_amount' => 'decimal:2',
     ];
 
@@ -44,9 +49,24 @@ final class BorrowRecord extends Model
         return $this->belongsTo(Book::class);
     }
 
+    public function bookCopy(): BelongsTo
+    {
+        return $this->belongsTo(BookCopy::class, 'book_copy_id');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function checkedOutBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'checked_out_by');
+    }
+
+    public function returnedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'returned_by');
     }
 
     public function isOverdue(): bool

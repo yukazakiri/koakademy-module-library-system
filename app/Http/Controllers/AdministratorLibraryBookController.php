@@ -17,9 +17,12 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Modules\LibrarySystem\Actions\StoreDigitalEdition;
 use Modules\LibrarySystem\Enums\BookFormat;
+use Modules\LibrarySystem\Enums\CopyCondition;
+use Modules\LibrarySystem\Enums\CopyStatus;
 use Modules\LibrarySystem\Enums\DigitalEditionStatus;
 use Modules\LibrarySystem\Enums\DigitalEditionVisibility;
 use Modules\LibrarySystem\Enums\DigitalRightsBasis;
+use Modules\LibrarySystem\Enums\MaterialType;
 use Modules\LibrarySystem\Http\Requests\Administrators\BulkDeleteBookRequest;
 use Modules\LibrarySystem\Http\Requests\Administrators\BulkForceDeleteBookRequest;
 use Modules\LibrarySystem\Http\Requests\Administrators\InspectDigitalEditionRequest;
@@ -252,7 +255,12 @@ final class AdministratorLibraryBookController extends Controller
             'rights_expires_at' => $rawValidated['digital_rights_expires_at'] ?? null,
         ];
 
+        $coAuthorIds = is_array($rawValidated['co_author_ids'] ?? null)
+            ? array_values(array_unique(array_map('intval', $rawValidated['co_author_ids'])))
+            : [];
+
         unset(
+            $validated['co_author_ids'],
             $validated['cover_image_upload'],
             $validated['digital_pdf'],
             $validated['digital_visibility'],
@@ -264,6 +272,7 @@ final class AdministratorLibraryBookController extends Controller
         );
 
         $book = Book::create($validated);
+        $this->syncBookAuthors($book, $coAuthorIds);
         $actor = $request->user();
 
         if ($digitalPdf instanceof UploadedFile
@@ -295,7 +304,7 @@ final class AdministratorLibraryBookController extends Controller
     {
         Gate::authorize('update', $book);
 
-        $book->load('digitalEdition');
+        $book->load(['digitalEdition', 'authors:id,name', 'copies' => fn ($query) => $query->with('activeBorrowRecord.user:id,name')->orderBy('accession_number')]);
         $edition = $book->digitalEdition;
 
         return Inertia::render('administrators/library/books/edit', [
@@ -303,11 +312,17 @@ final class AdministratorLibraryBookController extends Controller
             'book' => [
                 'id' => $book->id,
                 'format' => $book->resolvedFormat()->value,
+                'material_type' => $book->resolvedMaterialType()->value,
                 'title' => $book->title,
                 'isbn' => $book->isbn,
                 'call_number' => $book->call_number,
                 'accession_number' => $book->accession_number,
                 'author_id' => $book->author_id,
+                'co_author_ids' => $book->authors
+                    ->where('id', '!=', $book->author_id)
+                    ->pluck('id')
+                    ->values()
+                    ->all(),
                 'category_id' => $book->category_id,
                 'publisher' => $book->publisher,
                 'publication_year' => $book->publication_year,
@@ -339,6 +354,24 @@ final class AdministratorLibraryBookController extends Controller
                     'uploaded_at' => $edition->uploaded_at?->toIso8601String(),
                     'published_at' => $edition->published_at?->toIso8601String(),
                 ] : null,
+                'copies' => $book->copies->map(fn ($copy): array => [
+                    'id' => $copy->id,
+                    'accession_number' => $copy->accession_number,
+                    'barcode' => $copy->barcode,
+                    'call_number' => $copy->call_number,
+                    'shelf_location' => $copy->shelf_location,
+                    'material_type' => $copy->resolvedMaterialType()->value,
+                    'status' => $copy->resolvedStatus()->value,
+                    'condition' => $copy->resolvedCondition()->value,
+                    'replacement_cost' => $copy->replacement_cost,
+                    'notes' => $copy->notes,
+                    'active_borrow' => $copy->activeBorrowRecord ? [
+                        'id' => $copy->activeBorrowRecord->id,
+                        'borrower_name' => $copy->activeBorrowRecord->user?->name,
+                        'due_date' => format_timestamp($copy->activeBorrowRecord->due_date),
+                        'is_overdue' => $copy->activeBorrowRecord->isOverdue(),
+                    ] : null,
+                ])->values()->all(),
                 'can_manage_digital_edition' => request()->user()?->can('manageDigitalEdition', $book) ?? false,
             ],
             'initial_format' => $book->resolvedFormat()->value,
@@ -361,7 +394,12 @@ final class AdministratorLibraryBookController extends Controller
             $validated['cover_image_path'] = $this->storeCoverImage($coverImage, $book->cover_image_path);
         }
 
+        $coAuthorIds = array_key_exists('co_author_ids', $rawValidated)
+            ? array_values(array_unique(array_map('intval', is_array($rawValidated['co_author_ids']) ? $rawValidated['co_author_ids'] : [])))
+            : null;
+
         unset(
+            $validated['co_author_ids'],
             $validated['cover_image_upload'],
             $validated['digital_pdf'],
             $validated['digital_visibility'],
@@ -373,6 +411,9 @@ final class AdministratorLibraryBookController extends Controller
         );
 
         $book->update($validated);
+        if ($coAuthorIds !== null) {
+            $this->syncBookAuthors($book, $coAuthorIds);
+        }
 
         return redirect()
             ->route('administrators.library.books.index')
@@ -549,6 +590,24 @@ final class AdministratorLibraryBookController extends Controller
                     'label' => $format->label(),
                 ])
                 ->all(),
+            'material_types' => collect(MaterialType::cases())
+                ->map(fn (MaterialType $type): array => [
+                    'value' => $type->value,
+                    'label' => $type->label(),
+                ])
+                ->all(),
+            'copy_statuses' => collect(CopyStatus::cases())
+                ->map(fn (CopyStatus $status): array => [
+                    'value' => $status->value,
+                    'label' => $status->label(),
+                ])
+                ->all(),
+            'copy_conditions' => collect(CopyCondition::cases())
+                ->map(fn (CopyCondition $condition): array => [
+                    'value' => $condition->value,
+                    'label' => $condition->label(),
+                ])
+                ->all(),
             'authors' => Author::query()
                 ->select(['id', 'name'])
                 ->orderBy('name')
@@ -589,6 +648,32 @@ final class AdministratorLibraryBookController extends Controller
                 ])
                 ->all(),
         ];
+    }
+
+    /**
+     * @param  list<int>  $coAuthorIds
+     */
+    private function syncBookAuthors(Book $book, array $coAuthorIds): void
+    {
+        $syncPayload = [
+            (int) $book->author_id => [
+                'role' => 'author',
+                'position' => 0,
+            ],
+        ];
+
+        $position = 1;
+        foreach ($coAuthorIds as $authorId) {
+            if ($authorId <= 0 || $authorId === (int) $book->author_id) {
+                continue;
+            }
+            $syncPayload[$authorId] = [
+                'role' => 'co_author',
+                'position' => $position++,
+            ];
+        }
+
+        $book->authors()->sync($syncPayload);
     }
 
     private function getUserProps(): array

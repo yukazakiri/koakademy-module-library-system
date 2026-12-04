@@ -10,6 +10,7 @@ use Illuminate\Validation\Validator;
 use Modules\LibrarySystem\Enums\BookFormat;
 use Modules\LibrarySystem\Enums\DigitalEditionVisibility;
 use Modules\LibrarySystem\Enums\DigitalRightsBasis;
+use Modules\LibrarySystem\Enums\MaterialType;
 use Modules\LibrarySystem\Models\Book;
 
 final class LibraryBookRequest extends FormRequest
@@ -33,11 +34,14 @@ final class LibraryBookRequest extends FormRequest
 
         return [
             'format' => ['nullable', Rule::enum(BookFormat::class)],
+            'material_type' => ['nullable', Rule::enum(MaterialType::class)],
             'title' => ['required', 'string', 'max:255'],
             'isbn' => ['nullable', 'string', 'max:50'],
             'call_number' => ['nullable', 'string', 'max:255'],
             'accession_number' => ['nullable', 'string', 'max:255'],
             'author_id' => ['required', 'exists:library_authors,id'],
+            'co_author_ids' => ['nullable', 'array'],
+            'co_author_ids.*' => ['integer', 'exists:library_authors,id'],
             'category_id' => ['required', 'exists:library_categories,id'],
             'publisher' => ['nullable', 'string', 'max:255'],
             'publication_year' => ['nullable', 'integer', 'min:1500', 'max:2100'],

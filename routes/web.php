@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\LibrarySystem\Http\Controllers\AdministratorDigitalEditionController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryAuthorController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBookController;
+use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBookCopyController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryBorrowRecordController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCategoryController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryController;
@@ -78,6 +79,16 @@ Route::middleware(['auth', 'administrators.only'])
             ->name('library.books.digital-edition.update');
         Route::delete('/library/books/{book}/digital-edition', [AdministratorDigitalEditionController::class, 'destroy'])
             ->name('library.books.digital-edition.destroy');
+        Route::get('/library/books/{book}/copies', [AdministratorLibraryBookCopyController::class, 'index'])
+            ->name('library.books.copies.index');
+        Route::post('/library/books/{book}/copies', [AdministratorLibraryBookCopyController::class, 'store'])
+            ->name('library.books.copies.store');
+        Route::post('/library/books/{book}/copies/generate', [AdministratorLibraryBookCopyController::class, 'generate'])
+            ->name('library.books.copies.generate');
+        Route::put('/library/books/{book}/copies/{copy}', [AdministratorLibraryBookCopyController::class, 'update'])
+            ->name('library.books.copies.update');
+        Route::delete('/library/books/{book}/copies/{copy}', [AdministratorLibraryBookCopyController::class, 'destroy'])
+            ->name('library.books.copies.destroy');
 
         Route::get('/library/authors', [AdministratorLibraryAuthorController::class, 'index'])->name('library.authors.index');
         Route::get('/library/authors/create', [AdministratorLibraryAuthorController::class, 'create'])->name('library.authors.create');

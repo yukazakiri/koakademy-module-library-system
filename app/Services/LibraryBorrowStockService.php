@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\LibrarySystem\Services;
 
+use Modules\LibrarySystem\Enums\CopyStatus;
 use Modules\LibrarySystem\Models\Book;
+use Modules\LibrarySystem\Models\BookCopy;
 use Modules\LibrarySystem\Models\BorrowRecord;
 
 final class LibraryBorrowStockService
@@ -55,26 +57,82 @@ final class LibraryBorrowStockService
         return ! ($newImpact < 0 && $availableCopies <= 0);
     }
 
-    public function recordCreated(BorrowRecord $record): void
+    public function syncCopyStatusForRecord(BorrowRecord $record, ?CopyStatus $explicitStatus = null): void
     {
-        $impact = $this->borrowImpact($record->status);
+        if (! $record->book_copy_id) {
+            return;
+        }
 
-        if ($impact !== 0) {
-            $book = $record->book ?? Book::find($record->book_id);
+        $copy = $record->relationLoaded('bookCopy')
+            ? $record->bookCopy
+            : BookCopy::query()->find($record->book_copy_id);
 
-            if ($book) {
-                $this->applyAvailabilityDelta($book, $impact);
-            }
+        if (! $copy instanceof BookCopy) {
+            return;
+        }
+
+        $targetStatus = $explicitStatus ?? match ($record->status) {
+            'borrowed' => CopyStatus::Borrowed,
+            'lost' => CopyStatus::Lost,
+            default => CopyStatus::Available,
+        };
+
+        if ($copy->resolvedStatus() !== $targetStatus) {
+            $copy->forceFill(['status' => $targetStatus])->save();
         }
     }
 
-    public function recordUpdated(BorrowRecord $record, ?int $originalBookId = null, ?string $originalStatus = null): void
+    public function recordCreated(BorrowRecord $record): void
+    {
+        $book = $record->book ?? Book::find($record->book_id);
+
+        if ($record->book_copy_id) {
+            $this->syncCopyStatusForRecord($record);
+            $book?->syncInventoryCountsFromCopies();
+
+            return;
+        }
+
+        $impact = $this->borrowImpact($record->status);
+
+        if ($impact !== 0 && $book) {
+            $this->applyAvailabilityDelta($book, $impact);
+        }
+    }
+
+    public function recordUpdated(BorrowRecord $record, ?int $originalBookId = null, ?string $originalStatus = null, ?int $originalCopyId = null): void
     {
         $originalStatus = $originalStatus ?? (string) $record->getOriginal('status', $record->status);
         $originalBookId = $originalBookId ?? (int) $record->getOriginal('book_id', $record->book_id);
+        $originalCopyId = $originalCopyId ?? ($record->getOriginal('book_copy_id') ? (int) $record->getOriginal('book_copy_id') : null);
+        $currentBookId = (int) $record->book_id;
+        $currentCopyId = $record->book_copy_id ? (int) $record->book_copy_id : null;
+
+        if ($originalCopyId !== null && $originalCopyId !== $currentCopyId) {
+            $previousCopy = BookCopy::query()->find($originalCopyId);
+            if ($previousCopy instanceof BookCopy && $previousCopy->resolvedStatus() === CopyStatus::Borrowed) {
+                $previousCopy->forceFill(['status' => CopyStatus::Available])->save();
+                $previousCopy->book?->syncInventoryCountsFromCopies();
+            }
+        }
+
+        if ($currentCopyId !== null) {
+            $this->syncCopyStatusForRecord($record);
+            $book = $record->book ?? Book::find($currentBookId);
+            $book?->syncInventoryCountsFromCopies();
+
+            if ($originalBookId !== $currentBookId) {
+                $originalBook = Book::find($originalBookId);
+                if ($originalBook && $originalCopyId === null && $this->borrowImpact($originalStatus) !== 0) {
+                    $this->applyAvailabilityDelta($originalBook, -$this->borrowImpact($originalStatus));
+                }
+            }
+
+            return;
+        }
+
         $originalImpact = $this->borrowImpact($originalStatus);
         $newImpact = $this->borrowImpact($record->status);
-        $currentBookId = (int) $record->book_id;
 
         if ($originalBookId === $currentBookId) {
             $delta = $newImpact - $originalImpact;
@@ -109,27 +167,37 @@ final class LibraryBorrowStockService
 
     public function recordDeleted(BorrowRecord $record): void
     {
+        $book = $record->book ?? Book::find($record->book_id);
+
+        if ($record->book_copy_id) {
+            $this->syncCopyStatusForRecord($record, CopyStatus::Available);
+            $book?->syncInventoryCountsFromCopies();
+
+            return;
+        }
+
         $impact = $this->borrowImpact($record->status);
 
-        if ($impact !== 0) {
-            $book = $record->book ?? Book::find($record->book_id);
-
-            if ($book) {
-                $this->applyAvailabilityDelta($book, -$impact);
-            }
+        if ($impact !== 0 && $book) {
+            $this->applyAvailabilityDelta($book, -$impact);
         }
     }
 
     public function recordRestored(BorrowRecord $record): void
     {
+        $book = $record->book ?? Book::find($record->book_id);
+
+        if ($record->book_copy_id) {
+            $this->syncCopyStatusForRecord($record);
+            $book?->syncInventoryCountsFromCopies();
+
+            return;
+        }
+
         $impact = $this->borrowImpact($record->status);
 
-        if ($impact !== 0) {
-            $book = $record->book ?? Book::find($record->book_id);
-
-            if ($book) {
-                $this->applyAvailabilityDelta($book, $impact);
-            }
+        if ($impact !== 0 && $book) {
+            $this->applyAvailabilityDelta($book, $impact);
         }
     }
 }
