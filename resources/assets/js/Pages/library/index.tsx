@@ -275,6 +275,17 @@ export default function DigitalLibraryIndex({ auth, books, filters, options, sta
                                         </Badge>
                                     )}
 
+                                    <Link
+                                        href="/library/research"
+                                        className={cn(
+                                            buttonVariants({ variant: "outline", size: "xs" }),
+                                            "border-indigo-500/30 bg-background/80 text-indigo-700 hover:bg-indigo-500/10 gap-1 rounded-full dark:text-indigo-300",
+                                        )}
+                                    >
+                                        <BookMarked className="size-3" />
+                                        Research &amp; Theses
+                                    </Link>
+
                                     {isAuthenticated && (
                                         <Link
                                             href="/library/my-library"

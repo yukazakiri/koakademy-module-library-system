@@ -7,6 +7,7 @@ namespace Modules\LibrarySystem\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Student;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,7 @@ final class AdministratorLibraryResearchPaperController extends Controller
         $search = $request->input('search');
         $type = $request->input('type');
         $status = $request->input('status');
+        $reviewStatus = $request->input('review_status');
         $visibility = $request->input('visibility');
         $perPage = $request->integer('per_page', 20);
         $perPage = in_array($perPage, [10, 20, 50, 100], true) ? $perPage : 20;
@@ -58,6 +60,7 @@ final class AdministratorLibraryResearchPaperController extends Controller
             })
             ->when(is_string($type) && $type !== '' && $type !== 'all', fn ($query) => $query->where('type', $type))
             ->when(is_string($status) && $status !== '' && $status !== 'all', fn ($query) => $query->where('status', $status))
+            ->when(is_string($reviewStatus) && $reviewStatus !== '' && $reviewStatus !== 'all', fn ($query) => $query->where('review_status', $reviewStatus))
             ->when(is_string($visibility) && $visibility !== '' && $visibility !== 'all', function ($query) use ($visibility): void {
                 $query->where('is_public', $visibility === 'public');
             })
@@ -71,6 +74,8 @@ final class AdministratorLibraryResearchPaperController extends Controller
                 'title' => $paper->title,
                 'type' => $paper->type,
                 'status' => $paper->status,
+                'review_status' => $paper->review_status ?? 'approved',
+                'review_notes' => $paper->review_notes,
                 'publication_year' => $paper->publication_year,
                 'advisor_name' => $paper->advisor_name,
                 'contributors' => $paper->contributors,
@@ -88,6 +93,7 @@ final class AdministratorLibraryResearchPaperController extends Controller
             'thesis' => ResearchPaper::query()->where('type', 'thesis')->count(),
             'research' => ResearchPaper::query()->where('type', 'research')->count(),
             'public' => ResearchPaper::query()->where('is_public', true)->count(),
+            'pending_review' => ResearchPaper::query()->where('review_status', 'pending_review')->count(),
         ];
 
         return Inertia::render('administrators/library/research-papers/index', [
@@ -263,6 +269,73 @@ final class AdministratorLibraryResearchPaperController extends Controller
                 'type' => 'success',
                 'message' => 'Research paper updated.',
             ]);
+    }
+
+    public function review(Request $request, ResearchPaper $researchPaper): JsonResponse|RedirectResponse
+    {
+        Gate::authorize('update', $researchPaper);
+
+        $reviewer = $request->user();
+        abort_unless($reviewer instanceof User, 401);
+
+        $validated = $request->validate([
+            'decision' => ['required', 'in:approve,request_revision,reject'],
+            'review_notes' => ['nullable', 'string', 'max:1500'],
+            'publish_publicly' => ['boolean'],
+        ]);
+
+        $decision = (string) $validated['decision'];
+        $notes = isset($validated['review_notes']) && mb_trim((string) $validated['review_notes']) !== ''
+            ? mb_trim((string) $validated['review_notes'])
+            : null;
+
+        if ($decision !== 'approve' && $notes === null) {
+            $msg = 'Provide brief feedback notes when requesting revisions or rejecting a submission.';
+
+            return $request->expectsJson() && ! $request->header('X-Inertia')
+                ? response()->json(['message' => $msg], 422)
+                : back()->with('flash', ['type' => 'error', 'message' => $msg]);
+        }
+
+        $nextReviewStatus = match ($decision) {
+            'approve' => 'approved',
+            'request_revision' => 'revision_requested',
+            default => 'rejected',
+        };
+
+        $updatePayload = [
+            'review_status' => $nextReviewStatus,
+            'reviewed_by' => $reviewer->id,
+            'reviewed_at' => now(),
+            'review_notes' => $notes,
+        ];
+
+        if ($decision === 'approve') {
+            $updatePayload['status'] = 'submitted';
+            $updatePayload['is_public'] = $request->has('publish_publicly')
+                ? $request->boolean('publish_publicly')
+                : true;
+        } else {
+            $updatePayload['is_public'] = false;
+        }
+
+        $researchPaper->forceFill($updatePayload)->save();
+
+        $message = match ($decision) {
+            'approve' => 'Submission approved and published to the Research Repository.',
+            'request_revision' => 'Revision requested. Feedback saved for the student.',
+            default => 'Submission rejected.',
+        };
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'message' => $message,
+                'review_status' => $researchPaper->review_status,
+                'is_public' => (bool) $researchPaper->is_public,
+            ]);
+        }
+
+        return back()->with('flash', ['type' => 'success', 'message' => $message]);
     }
 
     public function destroy(ResearchPaper $researchPaper): RedirectResponse

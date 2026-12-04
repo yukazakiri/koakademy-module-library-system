@@ -18,6 +18,7 @@ use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryResearchPaperCont
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryStateController;
 use Modules\LibrarySystem\Http\Controllers\LibraryHoldController;
+use Modules\LibrarySystem\Http\Controllers\LibraryResearchRepositoryController;
 use Modules\LibrarySystem\Http\Controllers\PatronMyLibraryController;
 use Modules\LibrarySystem\Http\Middleware\EnsureLibraryModuleEnabled;
 
@@ -31,6 +32,16 @@ Route::middleware([EnsureLibraryModuleEnabled::class])
         Route::get('/books/{book}/content', [DigitalLibraryController::class, 'content'])
             ->middleware('throttle:120,1')
             ->name('books.content');
+
+        Route::get('/research', [LibraryResearchRepositoryController::class, 'index'])
+            ->name('research.index');
+        Route::get('/research/{researchPaper}', [LibraryResearchRepositoryController::class, 'show'])
+            ->whereNumber('researchPaper')
+            ->name('research.show');
+        Route::get('/research/{researchPaper}/document', [LibraryResearchRepositoryController::class, 'document'])
+            ->whereNumber('researchPaper')
+            ->middleware('throttle:60,1')
+            ->name('research.document');
     });
 
 Route::middleware(['auth', EnsureLibraryModuleEnabled::class])
@@ -62,6 +73,12 @@ Route::middleware(['auth', EnsureLibraryModuleEnabled::class])
         Route::post('/my-library/loans/{borrowRecord}/renew', [PatronMyLibraryController::class, 'renew'])
             ->middleware('throttle:30,1')
             ->name('my-library.loans.renew');
+
+        Route::get('/research/submit', [LibraryResearchRepositoryController::class, 'createSubmission'])
+            ->name('research.submit.create');
+        Route::post('/research/submit', [LibraryResearchRepositoryController::class, 'storeSubmission'])
+            ->middleware('throttle:20,1')
+            ->name('research.submit.store');
 
         Route::post('/books/{book}/holds', [LibraryHoldController::class, 'store'])
             ->middleware('throttle:30,1')
@@ -160,6 +177,7 @@ Route::middleware(['auth', 'administrators.only'])
         Route::get('/library/research-papers/create', [AdministratorLibraryResearchPaperController::class, 'create'])->name('library.research-papers.create');
         Route::post('/library/research-papers', [AdministratorLibraryResearchPaperController::class, 'store'])->name('library.research-papers.store');
         Route::get('/library/research-papers/{researchPaper}/document', [AdministratorLibraryResearchPaperController::class, 'document'])->name('library.research-papers.document');
+        Route::post('/library/research-papers/{researchPaper}/review', [AdministratorLibraryResearchPaperController::class, 'review'])->name('library.research-papers.review');
         Route::get('/library/research-papers/{researchPaper}/edit', [AdministratorLibraryResearchPaperController::class, 'edit'])->name('library.research-papers.edit');
         Route::put('/library/research-papers/{researchPaper}', [AdministratorLibraryResearchPaperController::class, 'update'])->name('library.research-papers.update');
         Route::delete('/library/research-papers/{researchPaper}', [AdministratorLibraryResearchPaperController::class, 'destroy'])->name('library.research-papers.destroy');

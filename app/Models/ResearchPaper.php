@@ -7,6 +7,8 @@ namespace Modules\LibrarySystem\Models;
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Course;
 use App\Models\Student;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +31,7 @@ final class ResearchPaper extends Model
         'title',
         'type',
         'student_id',
+        'submitted_by_user_id',
         'course_id',
         'advisor_name',
         'contributors',
@@ -39,13 +42,22 @@ final class ResearchPaper extends Model
         'document_path',
         'cover_image_path',
         'status',
+        'review_status',
+        'reviewed_by',
+        'reviewed_at',
+        'review_notes',
         'is_public',
         'notes',
+    ];
+
+    protected $attributes = [
+        'review_status' => 'approved',
     ];
 
     protected $casts = [
         'publication_year' => 'integer',
         'is_public' => 'boolean',
+        'reviewed_at' => 'datetime',
     ];
 
     public function student(): BelongsTo
@@ -62,6 +74,33 @@ final class ResearchPaper extends Model
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    public function submittedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by_user_id');
+    }
+
+    public function reviewedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function isPublishedInRepository(): bool
+    {
+        return (bool) $this->is_public
+            && ($this->review_status ?? 'approved') === 'approved'
+            && $this->status !== 'draft';
+    }
+
+    public function scopePublishedForRepository(Builder $query): Builder
+    {
+        return $query
+            ->where('is_public', true)
+            ->where('status', '!=', 'draft')
+            ->where(function (Builder $nested): void {
+                $nested->where('review_status', 'approved')->orWhereNull('review_status');
+            });
     }
 
     protected static function newFactory(): ResearchPaperFactory

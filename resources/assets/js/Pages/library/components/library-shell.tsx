@@ -85,6 +85,17 @@ export function LibraryShell({
                                 <BookOpen className="size-3.5" />
                                 Read Online eBooks
                             </Link>
+                            <Link
+                                href="/library/research"
+                                className={cn(
+                                    "inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors",
+                                    url.startsWith("/library/research")
+                                        ? "bg-muted text-foreground font-semibold"
+                                        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                                )}
+                            >
+                                Research &amp; Theses
+                            </Link>
                         </nav>
                     </div>
 

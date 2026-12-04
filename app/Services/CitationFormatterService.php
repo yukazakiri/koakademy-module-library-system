@@ -176,8 +176,21 @@ final class CitationFormatterService
             }
         }
 
-        if ($names === [] && filled($paper->adviser?->full_name)) {
-            $names[] = mb_trim((string) $paper->adviser->full_name);
+        if ($names === [] && filled($paper->student?->full_name)) {
+            $names[] = mb_trim((string) $paper->student->full_name);
+        }
+
+        if ($names === [] && filled($paper->contributors)) {
+            foreach (explode(',', (string) $paper->contributors) as $contributor) {
+                $clean = mb_trim($contributor);
+                if ($clean !== '' && ! in_array($clean, $names, true)) {
+                    $names[] = $clean;
+                }
+            }
+        }
+
+        if ($names === [] && filled($paper->advisor_name)) {
+            $names[] = mb_trim((string) $paper->advisor_name);
         }
 
         return $names !== [] ? $names : ['Unknown Author'];

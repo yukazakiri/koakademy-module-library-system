@@ -30,6 +30,8 @@ interface ResearchPaperItem {
     title: string;
     type: string;
     status: string;
+    review_status?: string;
+    review_notes?: string | null;
     publication_year?: number | null;
     advisor_name?: string | null;
     contributors?: string | null;
@@ -62,6 +64,7 @@ interface Props {
         thesis: number;
         research: number;
         public: number;
+        pending_review?: number;
     };
     filters: {
         search?: string | null;
@@ -123,6 +126,25 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
             preserveState: true,
             onFinish: () => setDeleteTarget(null),
         });
+    };
+
+    const handleQuickReview = (paper: ResearchPaperItem, decision: "approve" | "request_revision") => {
+        const notes =
+            decision === "request_revision"
+                ? window.prompt("Enter brief revision feedback for the student:", paper.review_notes ?? "")
+                : undefined;
+        if (decision === "request_revision" && (!notes || notes.trim() === "")) {
+            return;
+        }
+        router.post(
+            route("administrators.library.research-papers.review", paper.id),
+            {
+                decision,
+                publish_publicly: true,
+                ...(notes ? { review_notes: notes.trim() } : {}),
+            },
+            { preserveScroll: true },
+        );
     };
 
     const paperRows = papers.data ?? [];
@@ -280,6 +302,11 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
                                         </div>
                                     )}
                                     <div className="absolute top-2 right-2 flex gap-1">
+                                        {paper.review_status && paper.review_status !== "approved" && (
+                                            <Badge variant="secondary" className="border-amber-300 bg-amber-500/20 text-amber-800 shadow-sm backdrop-blur-md dark:text-amber-200">
+                                                {paper.review_status.replace("_", " ")}
+                                            </Badge>
+                                        )}
                                         <Badge variant="secondary" className={cn("shadow-sm backdrop-blur-md", statusStyles[paper.status])}>
                                             {paper.status}
                                         </Badge>
@@ -344,15 +371,35 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
                                         </div>
                                     </div>
                                 </CardContent>
-                                <CardFooter className="bg-muted/20 text-muted-foreground flex items-center justify-between border-t p-4 text-xs">
+                                <CardFooter className="bg-muted/20 text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-t p-4 text-xs">
                                     <div className="flex items-center gap-1.5">
                                         <div className={cn("h-2 w-2 rounded-full", paper.is_public ? "bg-emerald-500" : "bg-amber-500")} />
                                         {paper.is_public ? "Public" : "Private"}
                                     </div>
-                                    {paper.course && (
-                                        <span className="max-w-[120px] truncate" title={paper.course}>
-                                            {paper.course}
-                                        </span>
+                                    {paper.review_status === "pending_review" || paper.review_status === "revision_requested" ? (
+                                        <div className="flex items-center gap-1.5">
+                                            <Button
+                                                type="button"
+                                                size="xs"
+                                                onClick={() => handleQuickReview(paper, "approve")}
+                                            >
+                                                Approve
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="xs"
+                                                variant="outline"
+                                                onClick={() => handleQuickReview(paper, "request_revision")}
+                                            >
+                                                Revise
+                                            </Button>
+                                        </div>
+                                    ) : (
+                                        paper.course && (
+                                            <span className="max-w-[120px] truncate" title={paper.course}>
+                                                {paper.course}
+                                            </span>
+                                        )
                                     )}
                                 </CardFooter>
                             </Card>
