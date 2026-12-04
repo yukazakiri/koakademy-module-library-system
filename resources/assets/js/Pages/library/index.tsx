@@ -276,6 +276,17 @@ export default function DigitalLibraryIndex({ auth, books, filters, options, sta
                                     )}
 
                                     <Link
+                                        href="/library/reading-lists"
+                                        className={cn(
+                                            buttonVariants({ variant: "outline", size: "xs" }),
+                                            "border-sky-500/30 bg-background/80 text-sky-700 hover:bg-sky-500/10 gap-1 rounded-full dark:text-sky-300",
+                                        )}
+                                    >
+                                        <List className="size-3" />
+                                        Course Reserves
+                                    </Link>
+
+                                    <Link
                                         href="/library/research"
                                         className={cn(
                                             buttonVariants({ variant: "outline", size: "xs" }),

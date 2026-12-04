@@ -15,10 +15,12 @@ use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryCirculationPolicy
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryFineController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryHoldController;
+use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryReadingListController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryResearchPaperController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryStateController;
 use Modules\LibrarySystem\Http\Controllers\LibraryHoldController;
+use Modules\LibrarySystem\Http\Controllers\LibraryReadingListController;
 use Modules\LibrarySystem\Http\Controllers\LibraryResearchRepositoryController;
 use Modules\LibrarySystem\Http\Controllers\PatronMyLibraryController;
 use Modules\LibrarySystem\Http\Middleware\EnsureLibraryModuleEnabled;
@@ -43,6 +45,9 @@ Route::middleware([EnsureLibraryModuleEnabled::class])
             ->whereNumber('researchPaper')
             ->middleware('throttle:60,1')
             ->name('research.document');
+
+        Route::get('/reading-lists', [LibraryReadingListController::class, 'index'])
+            ->name('reading-lists.index');
     });
 
 Route::middleware(['auth', EnsureLibraryModuleEnabled::class])
@@ -190,6 +195,13 @@ Route::middleware(['auth', 'administrators.only'])
         Route::post('/library/tools/stocktaking/start', [AdministratorLibraryCatalogToolsController::class, 'startStocktaking'])->name('library.tools.stocktaking.start');
         Route::post('/library/tools/stocktaking/{session}/scan', [AdministratorLibraryCatalogToolsController::class, 'scanStocktaking'])->name('library.tools.stocktaking.scan');
         Route::post('/library/tools/stocktaking/{session}/complete', [AdministratorLibraryCatalogToolsController::class, 'completeStocktaking'])->name('library.tools.stocktaking.complete');
+
+        Route::get('/library/reading-lists', [AdministratorLibraryReadingListController::class, 'index'])->name('library.reading-lists.index');
+        Route::post('/library/reading-lists', [AdministratorLibraryReadingListController::class, 'store'])->name('library.reading-lists.store');
+        Route::put('/library/reading-lists/{readingList}', [AdministratorLibraryReadingListController::class, 'update'])->name('library.reading-lists.update');
+        Route::delete('/library/reading-lists/{readingList}', [AdministratorLibraryReadingListController::class, 'destroy'])->name('library.reading-lists.destroy');
+        Route::post('/library/reading-lists/{readingList}/items', [AdministratorLibraryReadingListController::class, 'storeItem'])->name('library.reading-lists.items.store');
+        Route::delete('/library/reading-lists/{readingList}/items/{item}', [AdministratorLibraryReadingListController::class, 'destroyItem'])->name('library.reading-lists.items.destroy');
 
         Route::post('/library/fines/{fine}/pay', [AdministratorLibraryFineController::class, 'pay'])->name('library.fines.pay');
         Route::post('/library/fines/{fine}/waive', [AdministratorLibraryFineController::class, 'waive'])->name('library.fines.waive');
