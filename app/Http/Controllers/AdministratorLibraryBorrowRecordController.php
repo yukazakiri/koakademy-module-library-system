@@ -175,7 +175,7 @@ final class AdministratorLibraryBorrowRecordController extends Controller
         return Inertia::render('administrators/library/borrow-records/edit', [
             'user' => $this->getUserProps(),
             'record' => null,
-            'options' => $this->getBorrowOptions($borrowRecord),
+            'options' => $this->getBorrowOptions(),
         ]);
     }
 

@@ -158,7 +158,7 @@ final class AdministratorLibraryResearchPaperController extends Controller
         return Inertia::render('administrators/library/research-papers/edit', [
             'user' => $this->getUserProps(),
             'paper' => null,
-            'options' => $this->getResearchOptions($researchPaper),
+            'options' => $this->getResearchOptions(),
         ]);
     }
 
