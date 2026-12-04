@@ -24,6 +24,8 @@ import {
     FolderOpen,
     GraduationCap,
     Plus,
+    QrCode,
+    ShieldCheck,
     Sparkles,
     Tag,
     Users,
@@ -153,6 +155,13 @@ export default function LibraryIndex({ user, stats, recent }: Props) {
 
                             <div className="flex flex-wrap items-center gap-2.5">
                                 <Link
+                                    href="/administrators/library/circulation"
+                                    className={cn(buttonVariants({ size: "default" }), "gap-2 rounded-lg text-xs font-semibold shadow-xs")}
+                                >
+                                    <QrCode className="size-3.5" />
+                                    Open Circulation Desk
+                                </Link>
+                                <Link
                                     href={publicLibraryIndex.url()}
                                     className={cn(
                                         buttonVariants({ variant: "outline", size: "default" }),
@@ -160,7 +169,7 @@ export default function LibraryIndex({ user, stats, recent }: Props) {
                                     )}
                                 >
                                     <ExternalLink className="size-3.5" />
-                                    Open Public Library Portal
+                                    Public Portal
                                 </Link>
                                 <Link
                                     href={createBook.url({ query: { format: "ebook" } })}
@@ -174,7 +183,10 @@ export default function LibraryIndex({ user, stats, recent }: Props) {
                                 </Link>
                                 <Link
                                     href={createBook.url()}
-                                    className={cn(buttonVariants({ size: "default" }), "gap-2 rounded-lg text-xs font-semibold shadow-xs")}
+                                    className={cn(
+                                        buttonVariants({ variant: "outline", size: "default" }),
+                                        "gap-2 rounded-lg text-xs font-semibold",
+                                    )}
                                 >
                                     <Plus className="size-3.5" />
                                     Add Book
@@ -391,6 +403,16 @@ export default function LibraryIndex({ user, stats, recent }: Props) {
                             className="bg-card/70 border-border/80 shadow-xs"
                             items={[
                                 {
+                                    icon: <QrCode className="text-emerald-600 dark:text-emerald-400" />,
+                                    label: "Circulation Desk (QR & Barcode)",
+                                    href: "/administrators/library/circulation",
+                                    badge: (
+                                        <Badge variant="success-light" size="xs" radius="full">
+                                            Desk
+                                        </Badge>
+                                    ),
+                                },
+                                {
                                     icon: <BookOpen className="text-emerald-600 dark:text-emerald-400" />,
                                     label: "Books & Catalogues",
                                     href: adminBooksIndex.url(),
@@ -419,6 +441,16 @@ export default function LibraryIndex({ user, stats, recent }: Props) {
                                             {stats.overdue_records > 0
                                                 ? `${stats.overdue_records} Overdue`
                                                 : numberFormatter.format(stats.borrow_records)}
+                                        </Badge>
+                                    ),
+                                },
+                                {
+                                    icon: <ShieldCheck className="text-amber-600 dark:text-amber-400" />,
+                                    label: "Loan & Fine Policies",
+                                    href: "/administrators/library/policies",
+                                    badge: (
+                                        <Badge variant="outline" size="xs" radius="full">
+                                            Rules
                                         </Badge>
                                     ),
                                 },

@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { User } from "@/types/user";
 import { Head, Link, router } from "@inertiajs/react";
-import { ClipboardCheck, Plus, Search, Trash2 } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, Plus, QrCode, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDebouncedCallback } from "use-debounce";
@@ -27,11 +27,13 @@ declare const route: any;
 interface BorrowRecordItem {
     id: number;
     book: { id?: number | null; title?: string | null };
+    copy?: { id?: number | null; accession_number?: string | null; barcode?: string | null } | null;
     borrower: { name?: string | null; email?: string | null };
     borrowed_at?: string | null;
     due_date?: string | null;
     returned_at?: string | null;
     status: string;
+    renewals_count?: number;
     fine_amount: string | number;
     notes?: string | null;
     is_overdue: boolean;
@@ -87,6 +89,7 @@ const formatDate = (value?: string | null) => {
 export default function LibraryBorrowRecordsIndex({ user, records, stats, filters, options, flash }: Props) {
     const [search, setSearch] = useState(filters.search ?? "");
     const [deleteTarget, setDeleteTarget] = useState<BorrowRecordItem | null>(null);
+    const [busyRecordId, setBusyRecordId] = useState<number | null>(null);
 
     useEffect(() => {
         if (!flash?.message) return;
@@ -123,6 +126,30 @@ export default function LibraryBorrowRecordsIndex({ user, records, stats, filter
         });
     };
 
+    const handleQuickReturn = (record: BorrowRecordItem) => {
+        setBusyRecordId(record.id);
+        router.post(
+            `/administrators/library/borrow-records/${record.id}/checkin`,
+            { assess_overdue_fine: true },
+            {
+                preserveScroll: true,
+                onFinish: () => setBusyRecordId(null),
+            },
+        );
+    };
+
+    const handleQuickRenew = (record: BorrowRecordItem) => {
+        setBusyRecordId(record.id);
+        router.post(
+            `/administrators/library/borrow-records/${record.id}/renew`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setBusyRecordId(null),
+            },
+        );
+    };
+
     const recordRows = records.data ?? [];
 
     return (
@@ -148,12 +175,20 @@ export default function LibraryBorrowRecordsIndex({ user, records, stats, filter
                                 <span>Overdue: {stats.overdue}</span>
                             </div>
                         </div>
-                        <Button asChild className="gap-2">
-                            <Link href={route("administrators.library.borrow-records.create")}>
-                                <Plus className="h-4 w-4" />
-                                Log Borrow
-                            </Link>
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button asChild variant="outline" className="gap-2">
+                                <Link href="/administrators/library/circulation">
+                                    <QrCode className="h-4 w-4" />
+                                    Circulation Desk
+                                </Link>
+                            </Button>
+                            <Button asChild className="gap-2">
+                                <Link href={route("administrators.library.borrow-records.create")}>
+                                    <Plus className="h-4 w-4" />
+                                    Log Borrow
+                                </Link>
+                            </Button>
+                        </div>
                     </CardHeader>
                 </Card>
 
@@ -217,7 +252,17 @@ export default function LibraryBorrowRecordsIndex({ user, records, stats, filter
                                             <TableCell>
                                                 <div className="space-y-1">
                                                     <p className="text-foreground font-medium">{record.book?.title ?? "Unknown"}</p>
-                                                    <p className="text-muted-foreground text-xs">#{record.id}</p>
+                                                    <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
+                                                        <span>#{record.id}</span>
+                                                        {record.copy?.accession_number && (
+                                                            <Badge variant="outline" className="font-mono text-[10px]">
+                                                                {record.copy.accession_number}
+                                                            </Badge>
+                                                        )}
+                                                        {(record.renewals_count ?? 0) > 0 && (
+                                                            <span>• {record.renewals_count} renewal(s)</span>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </TableCell>
                                             <TableCell className="text-muted-foreground text-sm">{record.borrower?.name ?? "Unknown"}</TableCell>
@@ -240,7 +285,33 @@ export default function LibraryBorrowRecordsIndex({ user, records, stats, filter
                                             </TableCell>
                                             <TableCell className="text-muted-foreground text-sm">{Number(record.fine_amount).toFixed(2)}</TableCell>
                                             <TableCell className="text-right">
-                                                <div className="flex justify-end gap-2">
+                                                <div className="flex flex-wrap justify-end gap-1.5">
+                                                    {record.status === "borrowed" && (
+                                                        <>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="default"
+                                                                className="gap-1"
+                                                                disabled={busyRecordId === record.id}
+                                                                onClick={() => handleQuickReturn(record)}
+                                                            >
+                                                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                                                Return
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="gap-1"
+                                                                disabled={busyRecordId === record.id}
+                                                                onClick={() => handleQuickRenew(record)}
+                                                            >
+                                                                <RotateCcw className="h-3.5 w-3.5" />
+                                                                Renew
+                                                            </Button>
+                                                        </>
+                                                    )}
                                                     <Button variant="outline" size="sm" asChild>
                                                         <Link href={route("administrators.library.borrow-records.edit", record.id)}>Edit</Link>
                                                     </Button>

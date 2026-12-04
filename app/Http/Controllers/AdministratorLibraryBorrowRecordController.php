@@ -36,11 +36,14 @@ final class AdministratorLibraryBorrowRecordController extends Controller
 
         /** @var \Illuminate\Contracts\Pagination\LengthAwarePaginator $records */
         $records = BorrowRecord::query()
-            ->with(['book', 'user'])
+            ->with(['book', 'bookCopy:id,accession_number,barcode', 'user'])
             ->when(is_string($search) && mb_trim($search) !== '', function ($query) use ($search): void {
                 $term = mb_trim($search);
                 $query->where(function ($nested) use ($term): void {
                     $nested->whereHas('book', fn ($bookQuery) => $bookQuery->whereLike('title', "%{$term}%"))
+                        ->orWhereHas('bookCopy', fn ($copyQuery) => $copyQuery
+                            ->whereLike('accession_number', "%{$term}%")
+                            ->orWhereLike('barcode', "%{$term}%"))
                         ->orWhereHas('user', fn ($userQuery) => $userQuery
                             ->whereLike('name', "%{$term}%")
                             ->orWhereLike('email', "%{$term}%"));
@@ -65,6 +68,11 @@ final class AdministratorLibraryBorrowRecordController extends Controller
                     'id' => $record->book?->id,
                     'title' => $record->book?->title,
                 ],
+                'copy' => $record->bookCopy ? [
+                    'id' => $record->bookCopy->id,
+                    'accession_number' => $record->bookCopy->accession_number,
+                    'barcode' => $record->bookCopy->barcode,
+                ] : null,
                 'borrower' => [
                     'name' => $record->user?->name,
                     'email' => $record->user?->email,
@@ -73,6 +81,7 @@ final class AdministratorLibraryBorrowRecordController extends Controller
                 'due_date' => format_timestamp($record->due_date),
                 'returned_at' => format_timestamp($record->returned_at),
                 'status' => $record->status,
+                'renewals_count' => (int) ($record->renewals_count ?? 0),
                 'fine_amount' => $record->fine_amount,
                 'notes' => $record->notes,
                 'is_overdue' => $record->isOverdue(),
