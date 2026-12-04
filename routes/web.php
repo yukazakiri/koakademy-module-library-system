@@ -103,6 +103,7 @@ Route::middleware(['auth', 'administrators.only'])
         Route::get('/library/research-papers', [AdministratorLibraryResearchPaperController::class, 'index'])->name('library.research-papers.index');
         Route::get('/library/research-papers/create', [AdministratorLibraryResearchPaperController::class, 'create'])->name('library.research-papers.create');
         Route::post('/library/research-papers', [AdministratorLibraryResearchPaperController::class, 'store'])->name('library.research-papers.store');
+        Route::get('/library/research-papers/{researchPaper}/document', [AdministratorLibraryResearchPaperController::class, 'document'])->name('library.research-papers.document');
         Route::get('/library/research-papers/{researchPaper}/edit', [AdministratorLibraryResearchPaperController::class, 'edit'])->name('library.research-papers.edit');
         Route::put('/library/research-papers/{researchPaper}', [AdministratorLibraryResearchPaperController::class, 'update'])->name('library.research-papers.update');
         Route::delete('/library/research-papers/{researchPaper}', [AdministratorLibraryResearchPaperController::class, 'destroy'])->name('library.research-papers.destroy');

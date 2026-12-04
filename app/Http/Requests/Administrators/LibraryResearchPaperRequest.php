@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\LibrarySystem\Http\Requests\Administrators;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 use Modules\LibrarySystem\Models\ResearchPaper;
 
 final class LibraryResearchPaperRequest extends FormRequest
@@ -36,12 +37,31 @@ final class LibraryResearchPaperRequest extends FormRequest
             'tags.*' => ['string', 'max:255'],
             'keywords' => ['nullable', 'string'],
             'publication_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
-            'document_url' => ['nullable', 'string', 'max:255'],
-            'document_upload' => ['nullable', 'file', 'mimes:pdf', 'max:51200'],
+            'document_url' => ['nullable', 'url:http,https', 'max:2048'],
+            'document_upload' => ['nullable', 'file', 'extensions:pdf', 'mimes:pdf', 'mimetypes:application/pdf,application/x-pdf', 'max:51200'],
             'cover_image_upload' => ['nullable', 'image', 'max:4096'],
             'status' => ['required', 'in:draft,submitted,archived'],
             'is_public' => ['boolean'],
             'notes' => ['nullable', 'string'],
+        ];
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $file = $this->file('document_upload');
+
+                if ($file === null || ! $file->isValid()) {
+                    return;
+                }
+
+                $signature = file_get_contents($file->getRealPath(), false, null, 0, 5);
+
+                if ($signature !== '%PDF-') {
+                    $validator->errors()->add('document_upload', 'The uploaded document does not contain a valid PDF signature.');
+                }
+            },
         ];
     }
 

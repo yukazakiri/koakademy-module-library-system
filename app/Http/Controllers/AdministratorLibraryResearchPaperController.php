@@ -13,11 +13,14 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\LibrarySystem\Http\Requests\Administrators\LibraryResearchPaperRequest;
 use Modules\LibrarySystem\Models\ResearchPaper;
 use Spatie\Tags\Tag;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 final class AdministratorLibraryResearchPaperController extends Controller
 {
@@ -233,14 +236,6 @@ final class AdministratorLibraryResearchPaperController extends Controller
     {
         Gate::authorize('delete', $researchPaper);
 
-        if (is_string($researchPaper->cover_image_path) && $researchPaper->cover_image_path !== '') {
-            Storage::disk('public')->delete($researchPaper->cover_image_path);
-        }
-
-        if (is_string($researchPaper->document_path) && $researchPaper->document_path !== '') {
-            Storage::disk('public')->delete($researchPaper->document_path);
-        }
-
         $researchPaper->delete();
 
         return redirect()
@@ -249,6 +244,43 @@ final class AdministratorLibraryResearchPaperController extends Controller
                 'type' => 'success',
                 'message' => 'Research paper deleted.',
             ]);
+    }
+
+    public function document(ResearchPaper $researchPaper): HttpResponse
+    {
+        Gate::authorize('view', $researchPaper);
+
+        $path = $researchPaper->document_path;
+        abort_unless(is_string($path) && $path !== '', 404);
+
+        $privateDisk = $this->researchDocumentDisk();
+        $diskName = match (true) {
+            Storage::disk($privateDisk)->exists($path) => $privateDisk,
+            Storage::disk('public')->exists($path) => 'public',
+            default => null,
+        };
+
+        abort_if($diskName === null, 404);
+
+        $filename = (Str::slug($researchPaper->title) ?: 'research-paper').'.pdf';
+        $headers = [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ];
+
+        $disk = Storage::disk($diskName);
+        $fullPath = $disk->path($path);
+
+        if (is_file($fullPath) && is_readable($fullPath)) {
+            $response = response()->file($fullPath, $headers);
+            $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_INLINE, $filename);
+
+            return $response;
+        }
+
+        return $disk->response($path, $filename, $headers, ResponseHeaderBag::DISPOSITION_INLINE);
     }
 
     private function getResearchOptions(): array
@@ -373,11 +405,26 @@ final class AdministratorLibraryResearchPaperController extends Controller
 
     private function storeDocument(UploadedFile $file, ?string $currentPath = null): string
     {
+        $disk = $this->researchDocumentDisk();
+
         if ($currentPath) {
-            Storage::disk('public')->delete($currentPath);
+            if (Storage::disk($disk)->exists($currentPath)) {
+                Storage::disk($disk)->delete($currentPath);
+            }
+            if ($disk !== 'public' && Storage::disk('public')->exists($currentPath)) {
+                Storage::disk('public')->delete($currentPath);
+            }
         }
 
-        return $file->storePublicly('library/research/documents', 'public');
+        return (string) $file->store('library/research/documents', [
+            'disk' => $disk,
+            'visibility' => 'private',
+        ]);
+    }
+
+    private function researchDocumentDisk(): string
+    {
+        return (string) config('librarysystem.ebooks.disk', 'library');
     }
 
     private function resolveCoverImageUrl(ResearchPaper $paper): ?string
@@ -392,7 +439,7 @@ final class AdministratorLibraryResearchPaperController extends Controller
     private function resolveDocumentUrl(ResearchPaper $paper): ?string
     {
         if (is_string($paper->document_path) && $paper->document_path !== '') {
-            return Storage::disk('public')->url($paper->document_path);
+            return route('administrators.library.research-papers.document', $paper);
         }
 
         if (is_string($paper->document_url) && $paper->document_url !== '') {

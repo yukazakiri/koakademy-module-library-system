@@ -386,8 +386,6 @@ final class AdministratorLibraryBookController extends Controller
     {
         Gate::authorize('delete', $book);
 
-        $this->deleteCoverImage($book);
-
         $book->delete();
 
         return redirect()
@@ -407,7 +405,6 @@ final class AdministratorLibraryBookController extends Controller
 
         foreach ($books as $book) {
             Gate::authorize('delete', $book);
-            $this->deleteCoverImage($book);
             $book->delete();
         }
 
