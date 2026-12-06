@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\LibrarySystem\Jobs\AnalyzeResearchPaperIntegrityJob;
 use Modules\LibrarySystem\Models\ResearchPaper;
 use Modules\LibrarySystem\Services\CitationFormatterService;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -114,7 +115,12 @@ final class LibraryResearchRepositoryController extends Controller
 
         abort_unless($this->canViewPaper($researchPaper, $authenticatedUser), 404);
 
-        $researchPaper->load(['students:id,first_name,last_name', 'student:id,first_name,last_name', 'course:id,code,title', 'tags']);
+        $hasIntegrityTable = Schema::hasTable('library_research_integrity_reports');
+        $relations = ['students:id,first_name,last_name', 'student:id,first_name,last_name', 'course:id,code,title', 'tags'];
+        if ($hasIntegrityTable) {
+            $relations[] = 'latestIntegrityReport';
+        }
+        $researchPaper->load($relations);
 
         return Inertia::render('library/research/show', [
             'paper' => [
@@ -130,6 +136,7 @@ final class LibraryResearchRepositoryController extends Controller
                     ? ($researchPaper->document_path ? route('library.research.document', $researchPaper) : $researchPaper->document_url)
                     : null,
                 'citations' => $this->citations->forResearchPaper($researchPaper),
+                'related_literature' => $hasIntegrityTable ? ($researchPaper->latestIntegrityReport?->related_literature ?? []) : [],
             ],
             'access' => $this->authUrls($authenticatedUser),
         ]);
@@ -278,6 +285,11 @@ final class LibraryResearchRepositoryController extends Controller
 
         if ($student instanceof Student) {
             $paper->students()->syncWithoutDetaching([$student->id]);
+        }
+
+        if (config('librarysystem.research_integrity.auto_scan_on_submit', true)
+            && Schema::hasTable('library_research_integrity_reports')) {
+            AnalyzeResearchPaperIntegrityJob::dispatch($paper->id, $user->id);
         }
 
         return redirect()
