@@ -287,7 +287,7 @@ final class LibraryResearchRepositoryController extends Controller
             $paper->students()->syncWithoutDetaching([$student->id]);
         }
 
-        if (config('librarysystem.research_integrity.auto_scan_on_submit', true)
+        if (config('librarysystem.research_integrity.auto_scan_on_submit', false) === true
             && Schema::hasTable('library_research_integrity_reports')) {
             AnalyzeResearchPaperIntegrityJob::dispatch($paper->id, $user->id);
         }

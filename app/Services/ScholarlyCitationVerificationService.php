@@ -24,6 +24,16 @@ final class ScholarlyCitationVerificationService
      */
     public function verifyReferences(array $references): array
     {
+        if (! $this->externalLookupEnabled()) {
+            return [
+                'total' => count($references),
+                'verified' => 0,
+                'unverified' => 0,
+                'retracted' => 0,
+                'items' => [],
+            ];
+        }
+
         $items = [];
         $verified = 0;
         $unverified = 0;
@@ -59,6 +69,10 @@ final class ScholarlyCitationVerificationService
      */
     public function findRelatedLiterature(ResearchPaper $paper, int $limit = 5): array
     {
+        if (! $this->externalLookupEnabled()) {
+            return [];
+        }
+
         $query = mb_trim($paper->title);
         if ($query === '') {
             return [];
@@ -344,6 +358,11 @@ final class ScholarlyCitationVerificationService
         }
 
         return false;
+    }
+
+    private function externalLookupEnabled(): bool
+    {
+        return config('librarysystem.research_integrity.external_citation_lookup', false) === true;
     }
 
     private function mailto(): ?string

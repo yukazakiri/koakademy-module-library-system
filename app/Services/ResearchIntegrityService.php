@@ -54,7 +54,7 @@ final class ResearchIntegrityService
             // 1. Always-on Campus Repository Similarity Check
             $campusResult = $this->campusSimilarity->compareAgainstCampus($paper, $text);
 
-            // 2. Always-on Crossref & OpenAlex Reference Verification + Related Literature
+            // 2. Local reference extraction; scholarly lookups are independently opt-in
             $maxRefs = max(1, (int) config('librarysystem.research_integrity.max_references_to_verify', 15));
             $extractedRefs = $this->extractor->extractReferences($text, $maxRefs);
             $citationsResult = $this->citations->verifyReferences($extractedRefs);

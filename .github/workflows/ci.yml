@@ -59,7 +59,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: yukazakiri/koakademy
-          ref: ff3cae913b14b11737380446472f2119e3e60b28 # First merged extension SDK; pin the tested host revision.
+          ref: b387388a46219262b251d0fe4199286d1c1ff03b # Host with public eBook reading and soft/force-delete cover contract.
           path: host
           persist-credentials: false
       - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
@@ -79,7 +79,7 @@ jobs:
           cp .env.example .env
           rm -rf -- Modules/LibrarySystem
           composer config repositories.package-under-test '{"type":"path","url":"../extension","options":{"symlink":false}}'
-          composer require --dev 'koakademy/library-system:*@dev' --with-dependencies --no-interaction --prefer-dist
+          composer require 'koakademy/library-system:*@dev' --with-dependencies --no-interaction --prefer-dist
           php artisan modules:validate --all --no-interaction
       - name: Build browser and SSR assets from the installed package
         working-directory: host
