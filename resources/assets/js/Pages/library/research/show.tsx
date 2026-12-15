@@ -5,7 +5,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types/user";
 import { Head, Link } from "@inertiajs/react";
-import { ArrowLeft, Check, Copy, ExternalLink, FileText, GraduationCap, Quote } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, Copy, ExternalLink, FileText, GraduationCap, Quote } from "lucide-react";
 import { useState } from "react";
 import { LibraryShell } from "../components/library-shell";
 
@@ -14,6 +14,16 @@ interface Citations {
     mla: string;
     chicago: string;
     bibtex: string;
+}
+
+interface RelatedLiteratureItem {
+    title: string;
+    year?: number | null;
+    authors?: string[];
+    cited_by_count?: number;
+    doi?: string | null;
+    url?: string | null;
+    open_access_url?: string | null;
 }
 
 interface PaperDetail {
@@ -34,6 +44,7 @@ interface PaperDetail {
     has_document: boolean;
     document_view_url?: string | null;
     citations: Citations;
+    related_literature?: RelatedLiteratureItem[];
 }
 
 interface Props {
@@ -196,6 +207,70 @@ export default function LibraryResearchShow({ auth, paper, access }: Props) {
                         </div>
                     </FramePanel>
                 </Frame>
+
+                {/* Related Academic Literature (Public-Safe OpenAlex Discovery) */}
+                {paper.related_literature && paper.related_literature.length > 0 && (
+                    <Frame variant="default" spacing="sm" className="border-border/80 bg-card/70 shadow-xs">
+                        <FramePanel className="space-y-4 p-5">
+                            <div className="flex items-center gap-2.5">
+                                <IconTile variant="soft" size="sm" className="text-sky-600 dark:text-sky-400">
+                                    <BookOpen />
+                                </IconTile>
+                                <div>
+                                    <h2 className="text-foreground font-serif text-lg font-semibold">Related Academic Literature</h2>
+                                    <p className="text-muted-foreground text-xs">
+                                        Published scholarly works related to this research topic via OpenAlex.
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                {paper.related_literature.map((work, index) => {
+                                    const targetUrl = work.open_access_url || work.url;
+                                    return (
+                                        <div
+                                            key={`${work.title}-${index}`}
+                                            className="border-border/70 bg-background/60 flex flex-col justify-between gap-2 rounded-xl border p-3.5"
+                                        >
+                                            <div className="space-y-1">
+                                                <h3 className="text-foreground line-clamp-2 text-sm leading-snug font-medium">{work.title}</h3>
+                                                {work.authors && work.authors.length > 0 && (
+                                                    <p className="text-muted-foreground line-clamp-1 text-xs">
+                                                        {work.authors.slice(0, 4).join(", ")}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                                                <div className="flex items-center gap-1.5">
+                                                    {work.year && (
+                                                        <Badge variant="outline" size="xs" radius="full" className="tabular-nums">
+                                                            {work.year}
+                                                        </Badge>
+                                                    )}
+                                                    {typeof work.cited_by_count === "number" && work.cited_by_count > 0 && (
+                                                        <Badge variant="info-light" size="xs" radius="full" className="tabular-nums">
+                                                            Cited by {work.cited_by_count.toLocaleString()}
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                {targetUrl && (
+                                                    <a
+                                                        href={targetUrl}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="text-primary inline-flex items-center gap-1 font-medium hover:underline"
+                                                    >
+                                                        {work.open_access_url ? "Open Access PDF" : "View Record"}
+                                                        <ExternalLink className="size-3" />
+                                                    </a>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </FramePanel>
+                    </Frame>
+                )}
             </div>
         </LibraryShell>
     );

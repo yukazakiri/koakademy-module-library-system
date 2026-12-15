@@ -10,9 +10,15 @@ import { TagInput } from "@/components/ui/tag-input";
 import { Textarea } from "@/components/ui/textarea";
 import type { User } from "@/types/user";
 import { Head, Link, useForm } from "@inertiajs/react";
-import { FileText, GraduationCap, ImageIcon, Save, Search, UploadCloud } from "lucide-react";
+import { FileText, GraduationCap, ImageIcon, Save, Search, ShieldCheck, UploadCloud } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { useDebouncedCallback } from "use-debounce";
+import {
+    IntegrityReportPanel,
+    type IntegrityDriverInfo,
+    type IntegrityReport,
+} from "./components/integrity-report-panel";
 
 declare const route: any;
 
@@ -62,6 +68,8 @@ interface ResearchPaperRecord {
 interface Props {
     user: User;
     paper: ResearchPaperRecord | null;
+    integrity_report?: IntegrityReport | null;
+    integrity_driver?: IntegrityDriverInfo;
     options: {
         students: MultiSelectOption[];
         courses: SelectOption[];
@@ -71,7 +79,7 @@ interface Props {
     };
 }
 
-export default function ResearchPaperEdit({ user, paper, options }: Props) {
+export default function ResearchPaperEdit({ user, paper, integrity_report, integrity_driver, options }: Props) {
     const form = useForm<ResearchPaperFormData>({
         title: paper?.title ?? "",
         type: paper?.type ?? "capstone",
@@ -93,8 +101,27 @@ export default function ResearchPaperEdit({ user, paper, options }: Props) {
     const [coverUploadPreview, setCoverUploadPreview] = useState<string | null>(null);
     const [studentOptions, setStudentOptions] = useState<MultiSelectOption[]>(options.students);
     const [studentSearch, setStudentSearch] = useState("");
+    const [integrityReport, setIntegrityReport] = useState<IntegrityReport | null>(integrity_report ?? null);
+    const [scanningIntegrity, setScanningIntegrity] = useState(false);
     const coverPreview = coverUploadPreview ?? paper?.cover_image_url ?? null;
     const documentDownloadUrl = paper?.document_download_url ?? null;
+
+    const handleRunIntegrityScan = async (forceReparse = false) => {
+        if (!paper) return;
+        setScanningIntegrity(true);
+        try {
+            const response = await window.axios.post<{ message: string; report: IntegrityReport }>(
+                route("administrators.library.research-papers.integrity-scan", paper.id),
+                { force_reparse: forceReparse },
+            );
+            setIntegrityReport(response.data.report ?? null);
+            toast.success(response.data.message || "Integrity check completed.");
+        } catch {
+            toast.error("Failed to run originality and citation check.");
+        } finally {
+            setScanningIntegrity(false);
+        }
+    };
 
     const searchStudents = useDebouncedCallback(async (term: string) => {
         try {
@@ -314,6 +341,29 @@ export default function ResearchPaperEdit({ user, paper, options }: Props) {
                                 </div>
                             </CardContent>
                         </Card>
+
+                        {paper && (
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <ShieldCheck className="h-5 w-5 text-indigo-600" />
+                                        Originality &amp; Citation Integrity
+                                    </CardTitle>
+                                    <CardDescription>
+                                        Campus archive overlap, Crossref/OpenAlex reference verification, retraction flags, and external plagiarism
+                                        results.
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <IntegrityReportPanel
+                                        report={integrityReport}
+                                        driver={integrity_driver}
+                                        scanning={scanningIntegrity}
+                                        onScan={(forceReparse) => void handleRunIntegrityScan(forceReparse)}
+                                    />
+                                </CardContent>
+                            </Card>
+                        )}
                     </div>
 
                     <div className="flex flex-col gap-6">

@@ -12,16 +12,38 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types/user";
 import { Head, Link, router } from "@inertiajs/react";
-import { BookOpen, Calendar, Edit, FileText, Filter, GraduationCap, MoreVertical, Plus, Search, Trash2, Users } from "lucide-react";
+import {
+    AlertTriangle,
+    BookOpen,
+    Calendar,
+    Edit,
+    FileText,
+    Filter,
+    GraduationCap,
+    MoreVertical,
+    Plus,
+    Search,
+    ShieldCheck,
+    Trash2,
+    Users,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDebouncedCallback } from "use-debounce";
+import {
+    IntegrityReportPanel,
+    similarityBadgeClasses,
+    type IntegrityDriverInfo,
+    type IntegrityReport,
+    type IntegritySummary,
+} from "./components/integrity-report-panel";
 
 declare const route: any;
 
@@ -41,6 +63,7 @@ interface ResearchPaperItem {
     course?: string | null;
     cover_image_url?: string | null;
     document_url?: string | null;
+    integrity?: IntegritySummary | null;
 }
 
 interface Paginated<T> {
@@ -77,6 +100,7 @@ interface Props {
         statuses: { value: string; label: string }[];
         visibility: { value: string; label: string }[];
     };
+    integrity_driver?: IntegrityDriverInfo;
     flash?: {
         type: string;
         message: string;
@@ -89,9 +113,13 @@ const statusStyles: Record<string, string> = {
     archived: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200",
 };
 
-export default function ResearchPapersIndex({ user, papers, stats, filters, options, flash }: Props) {
+export default function ResearchPapersIndex({ user, papers, stats, filters, options, integrity_driver, flash }: Props) {
     const [search, setSearch] = useState(filters.search ?? "");
     const [deleteTarget, setDeleteTarget] = useState<ResearchPaperItem | null>(null);
+    const [integrityTarget, setIntegrityTarget] = useState<ResearchPaperItem | null>(null);
+    const [activeReport, setActiveReport] = useState<IntegrityReport | null>(null);
+    const [loadingReport, setLoadingReport] = useState(false);
+    const [scanningIntegrity, setScanningIntegrity] = useState(false);
 
     useEffect(() => {
         if (!flash?.message) return;
@@ -145,6 +173,39 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
             },
             { preserveScroll: true },
         );
+    };
+
+    const openIntegrityModal = async (paper: ResearchPaperItem) => {
+        setIntegrityTarget(paper);
+        setActiveReport(null);
+        setLoadingReport(true);
+        try {
+            const response = await window.axios.get<{ report: IntegrityReport | null }>(
+                route("administrators.library.research-papers.integrity-report", paper.id),
+            );
+            setActiveReport(response.data.report ?? null);
+        } catch {
+            toast.error("Unable to load integrity report.");
+        } finally {
+            setLoadingReport(false);
+        }
+    };
+
+    const runIntegrityScan = async (paper: ResearchPaperItem, forceReparse = false) => {
+        setScanningIntegrity(true);
+        try {
+            const response = await window.axios.post<{ message: string; report: IntegrityReport }>(
+                route("administrators.library.research-papers.integrity-scan", paper.id),
+                { force_reparse: forceReparse },
+            );
+            setActiveReport(response.data.report ?? null);
+            toast.success(response.data.message || "Integrity check completed.");
+            router.reload({ only: ["papers"] });
+        } catch {
+            toast.error("Failed to run originality and citation check.");
+        } finally {
+            setScanningIntegrity(false);
+        }
     };
 
     const paperRows = papers.data ?? [];
@@ -348,6 +409,12 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
                                                     </DropdownMenuItem>
                                                 )}
                                                 <DropdownMenuItem
+                                                    className="flex cursor-pointer items-center gap-2"
+                                                    onClick={() => void openIntegrityModal(paper)}
+                                                >
+                                                    <ShieldCheck className="h-4 w-4" /> Integrity &amp; Citations
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
                                                     className="text-destructive focus:text-destructive flex cursor-pointer items-center gap-2"
                                                     onClick={() => setDeleteTarget(paper)}
                                                 >
@@ -368,6 +435,48 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
                                         <div className="flex items-center gap-2">
                                             <Calendar className="h-3.5 w-3.5 shrink-0" />
                                             <span>{paper.publication_year ?? "Unknown Year"}</span>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                            {paper.integrity ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void openIntegrityModal(paper)}
+                                                        className="inline-flex cursor-pointer"
+                                                    >
+                                                        <Badge
+                                                            variant="outline"
+                                                            className={cn(
+                                                                "gap-1 text-[10px] tabular-nums",
+                                                                similarityBadgeClasses(paper.integrity.overall_similarity_percent),
+                                                            )}
+                                                        >
+                                                            <ShieldCheck className="h-3 w-3" />
+                                                            {paper.integrity.overall_similarity_percent.toFixed(1)}% match
+                                                        </Badge>
+                                                    </button>
+                                                    {paper.integrity.total_references_found > 0 && (
+                                                        <Badge variant="outline" className="text-[10px] tabular-nums">
+                                                            {paper.integrity.verified_references_count}/{paper.integrity.total_references_found} refs
+                                                        </Badge>
+                                                    )}
+                                                    {paper.integrity.retracted_references_count > 0 && (
+                                                        <Badge variant="destructive" className="gap-1 text-[10px]">
+                                                            <AlertTriangle className="h-2.5 w-2.5" />
+                                                            {paper.integrity.retracted_references_count} retracted
+                                                        </Badge>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void openIntegrityModal(paper)}
+                                                    className="text-muted-foreground hover:text-indigo-600 inline-flex items-center gap-1 text-[11px] font-medium transition-colors"
+                                                >
+                                                    <ShieldCheck className="h-3 w-3" />
+                                                    Run integrity check
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 </CardContent>
@@ -454,6 +563,28 @@ export default function ResearchPapersIndex({ user, papers, stats, filters, opti
                         </AlertDialogFooter>
                     </AlertDialogContent>
                 </AlertDialog>
+
+                {/* Integrity & Citation Verification Dialog */}
+                <Dialog open={!!integrityTarget} onOpenChange={(open) => !open && setIntegrityTarget(null)}>
+                    <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2">
+                                <ShieldCheck className="h-5 w-5 text-indigo-600" />
+                                Originality &amp; Citation Integrity Report
+                            </DialogTitle>
+                            <DialogDescription>{integrityTarget?.title}</DialogDescription>
+                        </DialogHeader>
+                        {integrityTarget && (
+                            <IntegrityReportPanel
+                                report={activeReport}
+                                driver={integrity_driver}
+                                loading={loadingReport}
+                                scanning={scanningIntegrity}
+                                onScan={(forceReparse) => void runIntegrityScan(integrityTarget, forceReparse)}
+                            />
+                        )}
+                    </DialogContent>
+                </Dialog>
             </div>
         </AdminLayout>
     );

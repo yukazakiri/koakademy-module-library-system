@@ -14,18 +14,24 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\LibrarySystem\Http\Requests\Administrators\LibraryResearchPaperRequest;
 use Modules\LibrarySystem\Models\ResearchPaper;
+use Modules\LibrarySystem\Services\ResearchIntegrityService;
 use Spatie\Tags\Tag;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 final class AdministratorLibraryResearchPaperController extends Controller
 {
+    public function __construct(
+        private readonly ResearchIntegrityService $integrity,
+    ) {}
+
     public function index(Request $request): Response
     {
         Gate::authorize('viewAny', ResearchPaper::class);
@@ -38,9 +44,15 @@ final class AdministratorLibraryResearchPaperController extends Controller
         $perPage = $request->integer('per_page', 20);
         $perPage = in_array($perPage, [10, 20, 50, 100], true) ? $perPage : 20;
 
+        $hasIntegrityTable = Schema::hasTable('library_research_integrity_reports');
+        $relations = ['students', 'student', 'course'];
+        if ($hasIntegrityTable) {
+            $relations[] = 'latestIntegrityReport';
+        }
+
         /** @var \Illuminate\Contracts\Pagination\LengthAwarePaginator $papers */
         $papers = ResearchPaper::query()
-            ->with(['students', 'student', 'course'])
+            ->with($relations)
             ->when(is_string($search) && mb_trim($search) !== '', function ($query) use ($search): void {
                 $term = mb_trim($search);
                 $query->where(function ($nested) use ($term): void {
@@ -85,6 +97,7 @@ final class AdministratorLibraryResearchPaperController extends Controller
                 'course' => $paper->course?->code,
                 'cover_image_url' => $this->resolveCoverImageUrl($paper),
                 'document_url' => $this->resolveDocumentUrl($paper),
+                'integrity' => $hasIntegrityTable ? $this->integrity->summaryForList($paper->latestIntegrityReport) : null,
             ]);
 
         $stats = [
@@ -125,6 +138,7 @@ final class AdministratorLibraryResearchPaperController extends Controller
                     ['value' => 'private', 'label' => 'Private'],
                 ],
             ],
+            'integrity_driver' => $this->integrity->driverInfo(),
             'flash' => session('flash'),
         ]);
     }
@@ -164,6 +178,8 @@ final class AdministratorLibraryResearchPaperController extends Controller
         return Inertia::render('administrators/library/research-papers/edit', [
             'user' => $this->getUserProps(),
             'paper' => null,
+            'integrity_report' => null,
+            'integrity_driver' => $this->integrity->driverInfo(),
             'options' => $this->getResearchOptions(),
         ]);
     }
@@ -210,6 +226,11 @@ final class AdministratorLibraryResearchPaperController extends Controller
     {
         Gate::authorize('update', $researchPaper);
 
+        $hasIntegrityTable = Schema::hasTable('library_research_integrity_reports');
+        if ($hasIntegrityTable) {
+            $researchPaper->load('latestIntegrityReport');
+        }
+
         return Inertia::render('administrators/library/research-papers/edit', [
             'user' => $this->getUserProps(),
             'paper' => [
@@ -231,6 +252,8 @@ final class AdministratorLibraryResearchPaperController extends Controller
                 'notes' => $researchPaper->notes,
                 'cover_image_url' => $this->resolveCoverImageUrl($researchPaper),
             ],
+            'integrity_report' => $hasIntegrityTable ? $this->integrity->serializeReport($researchPaper->latestIntegrityReport) : null,
+            'integrity_driver' => $this->integrity->driverInfo(),
             'options' => $this->getResearchOptions($researchPaper),
         ]);
     }

@@ -19,4 +19,22 @@ return [
         'due_soon_days' => (int) env('LIBRARY_DUE_SOON_DAYS', 2),
         'license_expiry_days' => (int) env('LIBRARY_LICENSE_EXPIRY_DAYS', 30),
     ],
+    'research_integrity' => [
+        'auto_scan_on_submit' => (bool) env('LIBRARY_RESEARCH_AUTO_SCAN', false),
+        // External citation providers can receive research titles, references and DOIs.
+        'external_citation_lookup' => (bool) env('LIBRARY_RESEARCH_EXTERNAL_CITATIONS', false),
+        'mailto' => env('LIBRARY_SCHOLARLY_MAILTO'),
+        'max_references_to_verify' => (int) env('LIBRARY_MAX_REFS_VERIFY', 15),
+        'external_driver' => (string) env('LIBRARY_PLAGIARISM_DRIVER', 'none'),
+        'core' => [
+            'api_key' => env('LIBRARY_CORE_API_KEY'),
+            'base_url' => env('LIBRARY_CORE_BASE_URL', 'https://api.core.ac.uk/v3'),
+        ],
+        'copyleaks' => [
+            'email' => env('LIBRARY_COPYLEAKS_EMAIL'),
+            'api_key' => env('LIBRARY_COPYLEAKS_API_KEY'),
+            'sandbox' => (bool) env('LIBRARY_COPYLEAKS_SANDBOX', false),
+            'webhook_secret' => env('LIBRARY_COPYLEAKS_WEBHOOK_SECRET'),
+        ],
+    ],
 ];

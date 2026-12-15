@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\LibrarySystem\Database\Factories\ResearchPaperFactory;
 use Spatie\Tags\HasTags;
@@ -48,6 +50,8 @@ final class ResearchPaper extends Model
         'review_notes',
         'is_public',
         'notes',
+        'extracted_text',
+        'text_fingerprint_sha256',
     ];
 
     protected $attributes = [
@@ -84,6 +88,16 @@ final class ResearchPaper extends Model
     public function reviewedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function integrityReports(): HasMany
+    {
+        return $this->hasMany(ResearchIntegrityReport::class, 'research_paper_id');
+    }
+
+    public function latestIntegrityReport(): HasOne
+    {
+        return $this->hasOne(ResearchIntegrityReport::class, 'research_paper_id')->latestOfMany();
     }
 
     public function isPublishedInRepository(): bool

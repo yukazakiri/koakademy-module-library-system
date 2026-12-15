@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\LibrarySystem\Http\Controllers\Api\CopyleaksWebhookController;
 use Modules\LibrarySystem\Http\Controllers\Api\LibraryApiController;
 use Modules\LibrarySystem\Http\Middleware\EnsureLibraryModuleEnabled;
 
@@ -22,6 +23,11 @@ Route::middleware([EnsureLibraryModuleEnabled::class])
         Route::get('/reading-lists', [LibraryApiController::class, 'readingLists'])
             ->middleware('throttle:120,1')
             ->name('reading-lists.index');
+
+        Route::post('/webhooks/copyleaks/{status}/{scanId}', CopyleaksWebhookController::class)
+            ->whereIn('status', ['completed', 'error'])
+            ->middleware('throttle:60,1')
+            ->name('webhooks.copyleaks');
 
         Route::middleware(['auth:sanctum'])->group(function (): void {
             Route::get('/me', [LibraryApiController::class, 'me'])

@@ -16,6 +16,7 @@ use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryFineController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryHoldController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryReadingListController;
+use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryResearchIntegrityController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryResearchPaperController;
 use Modules\LibrarySystem\Http\Controllers\AdministratorLibraryTrashController;
 use Modules\LibrarySystem\Http\Controllers\DigitalLibraryController;
@@ -216,6 +217,10 @@ Route::middleware(['auth', 'administrators.only'])
         Route::get('/library/research-papers/create', [AdministratorLibraryResearchPaperController::class, 'create'])->name('library.research-papers.create');
         Route::post('/library/research-papers', [AdministratorLibraryResearchPaperController::class, 'store'])->name('library.research-papers.store');
         Route::get('/library/research-papers/{researchPaper}/document', [AdministratorLibraryResearchPaperController::class, 'document'])->name('library.research-papers.document');
+        Route::get('/library/research-papers/{researchPaper}/integrity-report', [AdministratorLibraryResearchIntegrityController::class, 'show'])->name('library.research-papers.integrity-report');
+        Route::post('/library/research-papers/{researchPaper}/integrity-scan', [AdministratorLibraryResearchIntegrityController::class, 'scan'])
+            ->middleware('throttle:20,1')
+            ->name('library.research-papers.integrity-scan');
         Route::post('/library/research-papers/{researchPaper}/review', [AdministratorLibraryResearchPaperController::class, 'review'])->name('library.research-papers.review');
         Route::get('/library/research-papers/{researchPaper}/edit', [AdministratorLibraryResearchPaperController::class, 'edit'])->name('library.research-papers.edit');
         Route::put('/library/research-papers/{researchPaper}', [AdministratorLibraryResearchPaperController::class, 'update'])->name('library.research-papers.update');
