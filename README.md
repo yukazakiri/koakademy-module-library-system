@@ -150,3 +150,20 @@ Submit the public repository to Packagist and verify that version is visible.
 The registry proposes a separately reviewed, signed catalog update. A catalog entry
 does not update a running school image: the application must commit its Composer
 lockfile and deploy a new build. Tags have not been published by this proposal.
+
+
+## MCP & AI Agent Support
+
+When installed inside a KoAkademy host with `laravel/mcp` enabled, this module dynamically registers role-scoped, school-isolated MCP primitives into both `KoAkademyServer` and KoAkademy's built-in AI agents:
+
+- **Tools (prefix `library-`):**
+  - `library-search-catalog-tool` (Admin/Librarian, Faculty, Student) — catalog search + availability + citations.
+  - `library-my-account-tool` (Admin/Librarian, Faculty, Student) — self-scoped loans, holds, fines, and clearance holds (school-verified patron lookup for librarians).
+  - `library-circulation-overview-tool` (Admin/Librarian) — live school-scoped catalog, overdue, hold, fine, stocktaking, and research review analytics.
+  - `library-manage-catalog-tool` (Admin/Librarian) — ISBN lookup, book/copy inspection, and cataloging.
+  - `library-circulation-desk-tool` (Admin/Librarian) — preview-first checkout, checkin, renewal, fine payment, and waiver workflows.
+  - `library-manage-holds-tool` (Admin/Librarian, Faculty, Student opt-in `mcp:student-action`) — list, place, and cancel holds.
+  - `library-reading-lists-and-research-tool` (Admin/Librarian, Faculty, Student) — course reading lists, published research repository search, and admin integrity reports.
+- **Resource:** `module://library-system/catalog-summary`.
+- **Prompts:** `library-circulation-triage-prompt`, `library-research-companion-prompt`.
+- **Skill:** `resources/mcp/skills/library-operations/SKILL.md`.

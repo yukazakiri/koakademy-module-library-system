@@ -32,7 +32,8 @@
         "pestphp/pest": "^5.0"
     },
     "suggest": {
-        "laravel/ai": "Enables structured Laravel AI cataloging (author, category, abstract) and copyright decisioning for uploaded eBook PDFs."
+        "laravel/ai": "Enables structured Laravel AI cataloging (author, category, abstract) and copyright decisioning for uploaded eBook PDFs.",
+        "laravel/mcp": "^1.0"
     },
     "autoload": {
         "psr-4": {
@@ -60,6 +61,6 @@
         }
     },
     "scripts": {
-        "test": "pest --compact tests/Unit/PackageContractTest.php"
+        "test": "pest tests/Unit"
     }
 }

@@ -15,7 +15,21 @@
         "laravel": "^13.0",
         "filament": "^5.0"
     },
-    "keywords": [],
+    "keywords": [
+        "library",
+        "circulation",
+        "catalog",
+        "holds",
+        "reading-lists",
+        "research-repository"
+    ],
+    "mcp": {
+        "enabled_by_default": true,
+        "prefix": "library",
+        "skills": ["resources/mcp/skills"],
+        "redact_keys": ["borrower_phone", "patron_email", "document_path"],
+        "instructions": "Use library-* tools and module://library-system/catalog-summary for school-scoped catalog search, patron accounts, circulation checkout/checkin/renewals, holds, fines, course reading lists, and research repository/integrity workflows."
+    },
     "priority": 0,
     "providers": [
         "Modules\\LibrarySystem\\Providers\\LibrarySystemServiceProvider"
