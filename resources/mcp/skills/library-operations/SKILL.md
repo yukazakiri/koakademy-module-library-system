@@ -1,6 +1,6 @@
 ---
 name: library-operations
-description: Role-scoped guide for LibrarySystem MCP tools: catalog search, patron accounts, circulation desk, holds, fines, reading lists, and research integrity.
+description: "Role-scoped guide for LibrarySystem MCP tools: catalog search, patron accounts, circulation desk, holds, fines, reading lists, and research integrity."
 ---
 
 # LibrarySystem MCP Workflow
